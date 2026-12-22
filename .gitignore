@@ -15,3 +15,7 @@
 /vm/*/*.log
 /vm/shots/
 .DS_Store
+__pycache__/
+*.sock
+*.png
+!/docs/**/*.png

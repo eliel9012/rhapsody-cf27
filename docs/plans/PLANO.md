@@ -10,24 +10,26 @@
 
 ## Paridade do emulador
 
-| Parte | CF-27 | 86Box 6.0 | Testável antes? |
+Usamos a versão em desenvolvimento do 86Box (7.0, commit 23f3903), compilada com `AUTOMATION=ON`. A 6.0 não tem aparelhos USB nem controle por comandos.
+
+| Parte | CF-27 | 86Box 7.0-dev | Testável antes? |
 |---|---|---|---|
-| CPU, chipset | PII móvel 300, 440BX/PIIX4 | PII 300, 440BX/PIIX4 (ABIT BF6) | sim |
-| Disco, CD, PS/2 | IDE, PS/2 | iguais | sim |
+| CPU, chipset | PII móvel 300, 440BX/PIIX4 | PII 300, 440BX/PIIX4 (ABIT BF6) | sim, visto funcionando |
+| Disco, CD, PS/2 | IDE, PS/2 | iguais | sim, visto funcionando |
 | Vídeo | NeoMagic 256AV | não há; S3 e Bochs VBE | só VBE; NeoMagic exige emulação própria ou o aparelho |
-| Som | YMF744 | não na 6.0; há no código em desenvolvimento | sim, com a versão nova |
-| USB | UHCI | 6.0 só registradores; versão em desenvolvimento tem aparelhos | sim, com a versão nova |
-| PC Card | Ricoh RL5c478 | não há CardBus | só no aparelho |
+| Som | YMF744 | `snd_ymf7xx.c` no código | esperado, falta testar |
+| USB | UHCI (PIIX4) | UHCI com teclado, mouse, hub e pendrive | esperado, falta testar |
+| PC Card | Ricoh RL5c478 (CardBus) | soquetes compatíveis com 82365, outra ponte | parte: a placa sim, a ponte Ricoh não |
 
 ## Fase 1: sistema base (86Box)
-- [ ] Instalar a DR2 em disco IDE de 2 GB, com som e rede desligados
-- [ ] Chegar à área de trabalho; guardar cópia do disco limpo
+- [x] Instalar a DR2 em disco IDE de 2 GB, com som e rede desligados (86Box, 22/12/2026)
+- [ ] Passar pelo assistente inicial, chegar à área de trabalho, desligar e guardar cópia do disco limpo
 - [ ] Instalar DeveloperTools e DeveloperLibs; compilar e carregar um driver mínimo
 - [ ] Canal de arquivos entre o Mac e a máquina virtual
 **Pronto quando:** um driver compilado dentro do Rhapsody carrega e escreve no log.
 
 ## Fase 2: cor em 800x600
-- [ ] Cor no 86Box com o driver S3 da própria DR2
+- [x] Cor no 86Box com um driver da própria DR2 (#9 Motion 771, 800x600, RGB:555/16; 22/12/2026)
 - [ ] Driver VBE genérico para DriverKit. O VBE do OPENSTEP 4.2 depende do carregador dele e não serve como está; o driver S3 da DR2 contém uma classe VESA que chama a BIOS de vídeo, prova de que é possível
 - [ ] Testar em duas placas emuladas
 **Pronto quando:** 800x600 em 15/16 bits funciona em ambas, e um modo inválido volta para VGA.
