@@ -1,0 +1,31 @@
+diff --git a/src/network/net_3c509b.c b/src/network/net_3c509b.c
+index 1400d5c..d3acfce 100644
+--- a/src/network/net_3c509b.c
++++ b/src/network/net_3c509b.c
+@@ -2872,11 +2872,17 @@ el3_close(void *priv)
+ #define PC_COR_SRESET 0x80
+ #define PC_COR_INDEX  0x3f
+ 
++/* The card decodes few address lines, so its attribute memory repeats all over
++   the 64 MB space. Rhapsody DR2's PC Card bus driver relies on it: it reads
++   the CIS at 4 MB. */
++#define PC_ATTR_MASK 0x3ff
++
+ static uint8_t
+ el3_pc_attr_read(uint32_t addr, void *priv)
+ {
+     const el3_t *dev = (el3_t *) priv;
+ 
++    addr &= PC_ATTR_MASK;
+     if (addr & 1)
+         return 0xff;
+     if (addr == PC_COR)
+@@ -2889,7 +2895,7 @@ el3_pc_attr_write(uint32_t addr, uint8_t val, void *priv)
+ {
+     el3_t *dev = (el3_t *) priv;
+ 
+-    if (addr != PC_COR)
++    if ((addr & PC_ATTR_MASK) != PC_COR)
+         return;
+     if (val & PC_COR_SRESET) {
+         el3_global_reset(dev, 0);

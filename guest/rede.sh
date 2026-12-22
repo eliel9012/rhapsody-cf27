@@ -15,5 +15,9 @@ grep '"Active Drivers".*'$1 $S >/dev/null || {
   grep '^ppp' /etc/iftab.orig; } > /etc/iftab
 sed -e "s/^HOSTNAME=.*/HOSTNAME=$6/" -e "s/^ROUTER=.*/ROUTER=$4/" /etc/hostconfig > /tmp/hc.$$ && cp /tmp/hc.$$ /etc/hostconfig
 rm -f /tmp/hc.$$
-echo "nameserver $5" > /etc/resolv.conf
-grep Active $S; grep -v '^#' /etc/iftab; egrep '^(HOST|ROUT)' /etc/hostconfig; cat /etc/resolv.conf; sync
+if [ -x /usr/local/sbin/dnsrelay ]; then	# see net/dnsrelay
+  echo "$5" > /etc/resolv.upstream
+else
+  echo "nameserver $5" > /etc/resolv.conf
+fi
+grep Active $S; grep -v '^#' /etc/iftab; egrep '^(HOST|ROUT)' /etc/hostconfig; cat /etc/resolv.conf /etc/resolv.upstream 2>/dev/null; sync
