@@ -9,16 +9,27 @@ import binascii, json, re, socket, subprocess, sys, time
 
 class Serial:
     def __init__(self, path):
-        self.s = socket.socket(socket.AF_UNIX)
-        self.s.connect(path)
-        self.f = self.s.makefile('rb')
+        self.path = path
         self.at = self.req('serial read 1 0 1')['pos']
 
     def req(self, line):
-        self.s.sendall(line.encode() + b'\n')
-        while True:
-            r = json.loads(self.f.readline())
-            if 'ok' in r:
+        # One connection per request: the VM serves a single client at a time.
+        for tries in range(400):
+            c = socket.socket(socket.AF_UNIX)
+            try:
+                c.connect(self.path)
+                break
+            except ConnectionRefusedError:
+                c.close()
+                time.sleep(0.02)
+        else:
+            raise SystemExit(f'{self.path} is busy or not answering')
+        with c, c.makefile('rb') as f:
+            c.sendall(line.encode() + b'\n')
+            while True:
+                r = json.loads(f.readline())
+                if 'ok' not in r:
+                    continue
                 if not r['ok']:
                     raise SystemExit(f"{line[:40]}: {r['error']}")
                 return r

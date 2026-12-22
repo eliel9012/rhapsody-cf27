@@ -1,0 +1,9 @@
+# defaults for every PPP call
+57600
+crtscts
+modem
+lock
+noipdefault
+defaultroute
+usepeerdns
+noauth

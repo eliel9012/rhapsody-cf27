@@ -1,0 +1,20 @@
+#!/bin/sh
+# Call an Internet provider: discar DEVICE NUMBER [pppd options]
+# DEVICE is cuaa (first serial port) or cuab (second).  Run as root.
+[ $# -ge 2 ] || { echo "usage: $0 DEVICE NUMBER [pppd options]"; exit 1; }
+PATH=/usr/local/bin:/usr/sbin:/sbin:/usr/bin:/bin; export PATH
+dev=$1 num=$2; shift; shift
+ifconfig ppp0 >/dev/null 2>&1 || {
+  kl_util -a /usr/local/lib/ppp/ppp_reloc >/dev/null 2>&1
+  kl_util -l ppp >/dev/null
+  sleep 1
+}
+ifconfig ppp0 >/dev/null 2>&1 || { echo "the PPP kernel module did not load"; exit 1; }
+rm -f /var/run/ppp-status
+pppd /dev/$dev connect "chat -v ABORT BUSY ABORT 'NO CARRIER' ABORT 'NO DIALTONE' ABORT ERROR TIMEOUT 5 '' ATZ OK ATDT$num TIMEOUT 60 CONNECT ''" "$@" || exit 1
+n=0
+while [ $n -lt 70 ]; do
+  [ -f /var/run/ppp-status ] && { cat /var/run/ppp-status; exit 0; }
+  sleep 1; n=`expr $n + 1`
+done
+echo "no connection; see /var/log/ppp.log or run again with: debug nodetach"; exit 1

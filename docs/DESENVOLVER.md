@@ -45,3 +45,13 @@ O exemplo que funciona é [`ppp/kernel`](../ppp/kernel).
 
 Nada da Apple nem de terceiros sem licença livre entra no repositório: nem
 binários, nem ROMs, nem imagens. Código aproveitado mantém o aviso de copyright.
+
+## Defeitos da DR2 já encontrados
+
+- `siglongjmp()` derruba o programa (Bus error), mesmo num teste de 15 linhas.
+  Use `setjmp()` e `longjmp()`, que também guardam a máscara de sinais.
+- O `lookupd` lê o `resolv.conf` uma vez, não pode ser reiniciado e, se o
+  servidor de nomes não responde, prende a partida em "Starting lookupd". Por
+  isso o `resolv.conf` aponta para `127.0.0.1`, onde roda o
+  [`dnsrelay`](../net/dnsrelay); os servidores de verdade ficam em
+  `/etc/resolv.upstream`.

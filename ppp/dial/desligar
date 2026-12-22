@@ -1,0 +1,11 @@
+#!/bin/sh
+# Hang up, and wait until the line is free again.
+[ -f /var/run/ppp0.pid ] || { echo "not connected"; exit 0; }
+p=`cat /var/run/ppp0.pid`
+kill $p 2>/dev/null
+n=0
+while kill -0 $p 2>/dev/null; do
+  n=`expr $n + 1`
+  [ $n -eq 15 ] && kill -9 $p
+  sleep 1
+done

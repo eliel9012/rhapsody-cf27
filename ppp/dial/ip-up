@@ -1,0 +1,10 @@
+#!/bin/sh
+# pppd runs this once connected: interface tty speed local remote
+# The provider's name servers go to dnsrelay, see net/dnsrelay.
+U=/etc/resolv.upstream
+if [ -n "$DNS1" ]; then
+  [ -f $U ] && [ ! -f $U.semppp ] && mv $U $U.semppp
+  echo "$DNS1" > $U
+  [ -n "$DNS2" ] && [ "$DNS2" != "$DNS1" ] && echo "$DNS2" >> $U
+fi
+echo "connected: $1, address $4" > /var/run/ppp-status
