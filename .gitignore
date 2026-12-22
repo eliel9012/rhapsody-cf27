@@ -1,0 +1,17 @@
+# Never publish: Apple media, disk images, BIOS ROMs, vendor drivers
+/media/*
+!/media/README.md
+*.iso
+*.img
+*.ima
+*.flp
+*.vhd
+*.qcow2
+*.bin
+*.rom
+*.pkg
+*_reloc
+/vm/*/nvr/
+/vm/*/*.log
+/vm/shots/
+.DS_Store
