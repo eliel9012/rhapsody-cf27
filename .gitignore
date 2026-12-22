@@ -19,3 +19,7 @@ __pycache__/
 *.sock
 *.png
 !/docs/**/*.png
+/vm/*
+!/vm/cf27/
+/vm/cf27/*
+!/vm/cf27/86box.cfg

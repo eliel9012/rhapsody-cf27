@@ -5,7 +5,7 @@ usage: vm.py [-s SOCKET] ITEM...
   t:TEXT    type text (US layout)      k:NAME[+NAME]  press a key or chord
   w:SECS    sleep in real time         shot:FILE.png  save the screen
   text      print the text screen      until:SECS:TEXT  wait for text on screen
-  goto:X,Y  move the pointer (from the top left corner, in small steps)
+  goto:X,Y  move the pointer in small steps      home  recalibrate at the corner next time
   click:X,Y[,N]  move there and click N times
   anything else is sent as a raw request
 """
@@ -35,6 +35,7 @@ def char(c):
 
 class VM:
     def __init__(self, path):
+        self.pos = path + '.pos'
         self.s = socket.socket(socket.AF_UNIX)
         self.s.settimeout(120)
         self.s.connect(path)
@@ -54,16 +55,26 @@ class VM:
         time.sleep(0.04)
 
     def goto(self, x, y):
-        for _ in range(40):
-            self.req('mouse -60 -60 0')
-            time.sleep(0.012)
+        """Move from the last known position; 'home' forgets it and starts at the corner."""
         x, y = round(x * 1.049), round(y * 1.049)  # measured on DR2
-        while x > 0 or y > 0:
-            dx, dy = min(x, 1), min(y, 1)
-            self.req(f'mouse {2 * dx} {2 * dy} 0')  # DR2 halves slow motion
-            x, y = x - dx, y - dy
-            time.sleep(0.006)
-            time.sleep(0.012)
+        try:
+            px, py = map(int, open(self.pos).read().split())
+        except (OSError, ValueError):
+            for _ in range(40):
+                self.req('mouse -60 -60 0')
+                time.sleep(0.012)
+            px = py = 0
+        dx, dy = x - px, y - py
+        while dx or dy:
+            sx, sy = (dx > 0) - (dx < 0), (dy > 0) - (dy < 0)
+            self.req(f'mouse {2 * sx} {2 * sy} 0')  # DR2 halves slow motion
+            dx, dy = dx - sx, dy - sy
+            time.sleep(0.018)
+        open(self.pos, 'w').write(f'{x} {y}')
+
+    def home(self):
+        if os.path.exists(self.pos):
+            os.remove(self.pos)
 
     def click(self, x, y, n=1):
         self.goto(x, y)
@@ -98,6 +109,8 @@ def main(a):
             vm.goto(*map(int, i[5:].split(',')))
         elif i.startswith('click:'):
             vm.click(*map(int, i[6:].split(',')))
+        elif i == 'home':
+            vm.home()
         elif i == 'text':
             print(vm.text())
         elif i.startswith('until:'):

@@ -1,0 +1,47 @@
+# Desenvolver para a DR2
+
+O código é escrito no Mac e compilado dentro do Rhapsody, no 86Box.
+
+## Uma máquina virtual por trabalho
+
+```bash
+tools/vm-clone.sh NOME                      # cria vm/NOME a partir de vm/cf27/hd-dev.img
+tools/vm-start.sh vm/NOME /tmp/NOME.sock    # fica em primeiro plano; use em segundo plano
+tools/vm.py -s /tmp/NOME.sock until:30:boot: k:ret w:45 shot:/caminho/tela.png
+tools/sh.py -s /tmp/NOME.sock 'uname -a'    # shell de root pela serial
+tools/sh.py -s /tmp/NOME.sock '(sleep 1; /sbin/shutdown -h now) >/dev/null 2>&1 &'
+tools/vm.py -s /tmp/NOME.sock quit          # só depois de "safe to turn off"
+```
+
+`sh.py` só responde quando o login está pronto, uns 70 s depois de ligar. O
+`/tmp` do Rhapsody é esvaziado a cada partida.
+
+## Passar arquivos
+
+Sirva uma pasta em `127.0.0.1:8127` (`python3 -m http.server 8127 --bind
+127.0.0.1`). O Rhapsody a enxerga em `10.0.2.2`. `SOCK=/tmp/NOME.sock
+tools/leva.sh PASTA RAIZ_WEB` copia a pasta para `/usr/local/src`.
+
+## Módulos de kernel
+
+O exemplo que funciona é [`ppp/kernel`](../ppp/kernel).
+
+- Kernel 4.4BSD sobre Mach (`kernel-105.6`), GCC 2.7.2.1, só C89.
+- Defines: `-static -fno-builtin -DKERNEL -D_KERNEL -DMACH_USER_API -DNeXT -Di386`.
+  Sem `MACH_USER_API`, os cabeçalhos pedem arquivos que a Apple não distribuiu.
+- O `cc` ignora `-include`, sem avisar. Inclua o cabeçalho no próprio arquivo e
+  confira com `nm` se o objeto não saiu vazio.
+- `kern/queue.h` não existe; use um atalho para `kernserv/queue.h`.
+- `kl_ld` monta o `_reloc`; `kl_util -a ARQUIVO`, `kl_util -l NOME`, `kl_util -s
+  NOME`, `kl_util -d NOME` instalam, carregam, mostram e removem.
+- `sync` antes de carregar: um erro derruba o sistema.
+- Símbolos do kernel: `nm /mach_kernel`. Código: `gdb -batch -x CMDS /mach_kernel`.
+- Drivers DriverKit (`.config`) são ligados com `ld -bundle -undefined suppress`,
+  como em `/System/Developer/Makefiles/pb_makefiles/driver.make`, ficam em
+  `/private/Drivers/i386` e entram em `"Active Drivers"` de
+  `System.config/Instance0.table`. `guest/rede.sh` mostra como.
+
+## Regras
+
+Nada da Apple nem de terceiros sem licença livre entra no repositório: nem
+binários, nem ROMs, nem imagens. Código aproveitado mantém o aviso de copyright.
