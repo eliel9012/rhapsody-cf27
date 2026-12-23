@@ -12,6 +12,7 @@
 #import <SoundKit/snddriver_client.h>
 #include <mach/mach.h>
 #include <mach/cthreads.h>
+#include <sys/time.h>
 #include <stdio.h>
 #include <string.h>
 #include "rh_sound.h"
@@ -20,6 +21,19 @@ static port_t device, owner, stream, reply;
 static char *buffers;
 static int next;
 static volatile int sent, done;		/* one written by each thread */
+static volatile unsigned long began;	/* when the piece playing now began */
+static int ahead = 3;			/* pieces to keep waiting, up to RH_SOUND_BUFFERS - 1 */
+
+#define PIECE (RH_SOUND_BYTES / 4 * 1000 / 44100)	/* ms */
+
+static unsigned long
+now(void)
+{
+	struct timeval t;
+
+	gettimeofday(&t, 0);
+	return t.tv_sec * 1000 + t.tv_usec / 1000;
+}
 
 /* The only messages asked for say that a piece was played */
 static any_t
@@ -30,8 +44,10 @@ listen(any_t arg)
 	for (;;) {
 		m.h.msg_size = sizeof(m);
 		m.h.msg_local_port = reply;
-		if (msg_receive(&m.h, MSG_OPTION_NONE, 0) == RCV_SUCCESS)
+		if (msg_receive(&m.h, MSG_OPTION_NONE, 0) == RCV_SUCCESS) {
+			began = now();
 			done++;
+		}
 	}
 	return 0;
 }
@@ -71,7 +87,16 @@ rh_sound_open(void)
 int
 rh_sound_wants(void)
 {
-	return stream != PORT_NULL && sent - done < RH_SOUND_BUFFERS - 1;
+	return stream != PORT_NULL && sent - done < ahead;
+}
+
+/* Is there almost nothing left to hear? */
+int
+rh_sound_low(void)
+{
+	int left = sent - done;
+
+	return left == 0 || (left == 1 && now() - began > PIECE - 30);
 }
 
 void
@@ -82,6 +107,15 @@ rh_sound_play(const void *data)
 
 	if (stream == PORT_NULL)
 		return;
+	/* A slow machine may bring the next piece late.  Each piece ahead adds
+	   delay, so ask for one more only when the last came close to too late */
+	if (ahead < RH_SOUND_BUFFERS - 1 && sent - done == 1 && sent > 1 &&
+	    now() - began > PIECE / 2) {
+		ahead++;
+		fprintf(stderr, "sound: %d pieces ahead\n", ahead);
+	}
+	if (sent == done)
+		began = now();
 	memcpy(b, data, RH_SOUND_BYTES);
 	next = (next + 1) % RH_SOUND_BUFFERS;
 	sent++;

@@ -50,19 +50,38 @@ void AudioExit(void) {}
 void audio_enter_stream(void) {}
 void audio_exit_stream(void) {}
 
+/* The driver joins only whole pieces, but the Mac may bring less than one: what
+   there is waits here for the rest */
+static uint8 out[2 * RH_SOUND_BYTES];
+static volatile int filled;
+
 /* Asked by the 60 Hz thread */
 bool audio_wants(void)
 {
-	return audio_open && AudioStatus.num_sources && rh_sound_wants();
+	return audio_open && ((AudioStatus.num_sources && rh_sound_wants()) || (filled && rh_sound_low()));
+}
+
+/* The rest did not come in time */
+static void flush(void)
+{
+	if (filled && rh_sound_low()) {
+		memset(out + filled, 0, RH_SOUND_BYTES - filled);
+		filled = 0;
+		rh_sound_play(out);
+	}
 }
 
 void AudioInterrupt(void)
 {
-	static uint8 out[RH_SOUND_BYTES];
 	M68kRegisters r;
 
 	if (!audio_open || AudioStatus.mixer == 0) {
 		WriteMacInt32(audio_data + adatStreamInfo, 0);
+		filled = 0;
+		return;
+	}
+	if (AudioStatus.num_sources == 0) {
+		flush();
 		return;
 	}
 	memset(&r, 0, sizeof(r));
@@ -71,14 +90,18 @@ void AudioInterrupt(void)
 	Execute68k(audio_data + adatGetSourceData, &r);
 
 	uint32 info = ReadMacInt32(audio_data + adatStreamInfo);
-	if (info == 0)
+	if (info == 0) {
+		flush();
 		return;
+	}
 	uint32 n = ReadMacInt32(info + scd_sampleCount);
-	if (n == 0)
+	if (n == 0) {
+		flush();
 		return;
+	}
 	if (n > (uint32)audio_frames_per_block)
 		n = audio_frames_per_block;
-	uint8 *p = Mac2HostAddr(ReadMacInt32(info + scd_buffer)), *o = out;
+	uint8 *p = Mac2HostAddr(ReadMacInt32(info + scd_buffer)), *o = out + filled;
 	bool stereo = AudioStatus.channels == 2, twice = rate_now == 0;
 	/* Volumes are 8.8 fixed point, left in the low half */
 	int left = muted ? 0 : volume & 0xffff, right = muted ? 0 : volume >> 16;
@@ -103,8 +126,13 @@ void AudioInterrupt(void)
 			o += 4;
 		}
 	}
-	memset(o, 0, out + sizeof(out) - o);
-	rh_sound_play(out);
+	int have = o - out;
+	if (have >= RH_SOUND_BYTES) {
+		rh_sound_play(out);
+		have -= RH_SOUND_BYTES;
+		memmove(out, out + RH_SOUND_BYTES, have);
+	}
+	filled = have;		/* asked again at the next tick */
 }
 
 bool audio_set_sample_rate(int i) { rate_now = i; return open_audio(); }

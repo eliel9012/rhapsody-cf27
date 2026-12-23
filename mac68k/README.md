@@ -75,8 +75,10 @@ Sites só com HTTPS não abrem nos navegadores daquela época.
 
 ## O que falta
 
-- O gravador SimpleSound fecha com erro 12.
-- Com o processador no limite, o som pode falhar por uns 15 ms.
+- Gravar som: o SimpleSound abre, toca e mostra a janela de gravação, mas nada é
+  gravado (o driver de som só toca).
+- Se outro programa do Rhapsody ocupar o processador inteiro, a fala do Mac corta:
+  não sobra tempo para gerar o som.
 - Imagens na opção `floppy` não montam; use `disk`.
 
 ## Testes

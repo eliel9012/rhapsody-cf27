@@ -94,7 +94,9 @@ binários, nem ROMs, nem imagens. Código aproveitado mantém o aviso de copyrig
 - Para tocar som sem parar, use `snddriver_stream_*` com pedaços de 16 KB e dois
   na fila (cerca de 190 ms de atraso). `NXPlayStream` não funciona na DR2 para
   PC, porque ninguém responde a ele, e `SNDStartPlaying` deixa de 1 a 5 ms de
-  silêncio entre um pedaço e outro. Exemplo em `mac68k/src/rh_sound.m`.
+  silêncio entre um pedaço e outro. Complete cada pedaço antes de mandar: a sobra
+  em branco vira falha no som. O Mac68k começa com três na fila e vai até cinco
+  se eles chegarem tarde. Exemplo em `mac68k/src/rh_sound.m`.
 - Não use `select()` como espera em duas linhas de execução. O Mac68k travou
   com as duas dormindo nele para sempre. A causa não foi achada; uma mensagem do
   Mach com prazo (`msg_receive` e `RCV_TIMEOUT`) resolveu.

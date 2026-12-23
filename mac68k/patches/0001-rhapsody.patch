@@ -17,20 +17,28 @@ diff -ruN a/src/Unix/timer_unix.cpp b/src/Unix/timer_unix.cpp
 diff -ruN a/src/emul_op.cpp b/src/emul_op.cpp
 --- a/src/emul_op.cpp
 +++ b/src/emul_op.cpp
-@@ -531,6 +531,13 @@
- 			FlushCodeCache(Mac2HostAddr(r->a[0]), r->a[1]);
- 			break;
+@@ -500,6 +500,7 @@
+ 		}
  
+ 		case M68K_EMUL_OP_CHECKLOAD: {		// vCheckLoad() patch (resource loader)
++			PatchEgretDispatch();
+ 			uint32 type = r->d[1];
+ 			int16 id = ReadMacInt16(r->a[2]);
+ 			if (r->a[0] == 0)
+@@ -529,6 +530,13 @@
+ 
+ 		case M68K_EMUL_OP_BLOCK_MOVE:		// BlockMove() cache flushing
+ 			FlushCodeCache(Mac2HostAddr(r->a[0]), r->a[1]);
++			break;
++
 +		case M68K_EMUL_OP_IDLE_TIME:	// SynchIdleTime() patch
 +			// Sleep if no events pending
 +			if (ReadMacInt32(0x14c) == 0)
 +				Delay_usec(8000);
 +			r->a[0] = ReadMacInt32(0x2b6);
-+			break;
-+
+ 			break;
+ 
  		case M68K_EMUL_OP_DEBUGUTIL:
- 		//	printf("DebugUtil d0=%08lx  a5=%08lx\n", r->d[0], r->a[5]);
- 			r->d[0] = DebugUtil(r->d[0]);
 diff -ruN a/src/include/emul_op.h b/src/include/emul_op.h
 --- a/src/include/emul_op.h
 +++ b/src/include/emul_op.h
@@ -42,6 +50,17 @@ diff -ruN a/src/include/emul_op.h b/src/include/emul_op.h
  	M68K_EMUL_OP_MAX				// highest number
  };
  
+diff -ruN a/src/include/rom_patches.h b/src/include/rom_patches.h
+--- a/src/include/rom_patches.h
++++ b/src/include/rom_patches.h
+@@ -33,6 +33,7 @@
+ extern uint16 ROMVersion;
+ 
+ // ROM offset of breakpoint, used by PatchROM()
++extern void PatchEgretDispatch(void);
+ extern uint32 ROMBreakpoint;
+ 
+ // ROM offset of UniversalInfo, set by PatchROM()
 diff -ruN a/src/prefs_items.cpp b/src/prefs_items.cpp
 --- a/src/prefs_items.cpp
 +++ b/src/prefs_items.cpp
@@ -60,6 +79,53 @@ diff -ruN a/src/prefs_items.cpp b/src/prefs_items.cpp
 +	PrefsAddBool("idlewait", true);
  	PrefsAddBool("nogui", false);
  }
+diff -ruN a/src/rom_patches.cpp b/src/rom_patches.cpp
+--- a/src/rom_patches.cpp
++++ b/src/rom_patches.cpp
+@@ -697,6 +697,32 @@
+ 
+ 
+ /*
++ *  The sound input of a Quadra 650 sends its settings to the sound chip through
++ *  _EgretDispatch (packet 1, command $0e).  The trap is missing here, so
++ *  SimpleSound died with error 12.  Say yes to that one, no to the others.
++ *  The System fills the trap table again while it starts, and later each program
++ *  has a table of its own, so this is called for every resource loaded.
++ */
++static const uint16 egret_code[] = {
++	0x0c50, 0x010e,			//	cmp.w	#$010e,(a0)
++	0x6604,					//	bne.s	1
++	0x7000,					//	moveq	#0,d0
++	0x6002,					//	bra.s	2
++	0x70ff,					// 1	moveq	#-1,d0
++	0x3140, 0x000e,			// 2	move.w	d0,14(a0)
++	0x4a40,					//	tst.w	d0
++	M68K_RTS
++};
++static uint32 egret_offset;	// ROM offset of the code above, 0 if not there
++
++void PatchEgretDispatch(void)
++{
++	if (egret_offset && ReadMacInt32(0x400 + 0x92 * 4) == ReadMacInt32(0xe00 + 0x9f * 4))
++		WriteMacInt32(0x400 + 0x92 * 4, ROMBaseMac + egret_offset);
++}
++
++
++/*
+  *  Install .Sony, disk and CD-ROM drivers
+  */
+ 
+@@ -1615,6 +1641,10 @@
+ 	*wp = htons(M68K_EMUL_OP_SHUTDOWN);
+ 
+ 	// Install PutScrap() patch for clipboard data exchange (the patch is activated by EMUL_OP_INSTALL_DRIVERS)
++	egret_offset = sony_offset + 0xd00;
++	for (unsigned i = 0; i < sizeof(egret_code) / 2; i++)
++		((uint16 *)(ROMBaseHost + egret_offset))[i] = htons(egret_code[i]);
++
+ 	PutScrapPatch = ROMBaseMac + sony_offset + 0xc00;
+ 	base = ROMBaseMac + find_rom_trap(0xa9fe);
+ 	wp = (uint16 *)(ROMBaseHost + sony_offset + 0xc00);
 diff -ruN a/src/rsrc_patches.cpp b/src/rsrc_patches.cpp
 --- a/src/rsrc_patches.cpp
 +++ b/src/rsrc_patches.cpp
