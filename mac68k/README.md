@@ -61,7 +61,8 @@ partir pelo disco.
 - `screen win/largura/altura/bits` aceita 512x384, 640x480 e 800x600, de 1 a
   32 bits. Com 8 bits é mais rápido.
 - `nosound true` desliga o som, `ether none` desliga a rede e
-  `idlewait false` tira o descanso quando o Mac está parado.
+  `idlewait false` tira o descanso do Mac parado. Com ele, o Mac ocioso gasta
+  cerca de 11% do processador; sem ele, quase tudo.
 - O que der errado fica escrito em `~/Mac68k/log`.
 
 ## Internet
