@@ -16,6 +16,9 @@ Resultado: o assistente inicial abre em 800x600 com milhares de cores.
 
 ![Assistente inicial em cores](img/dr2-800x600-cor.png)
 
+Para instalar sem trocar o disco, junto com o Windows, veja
+[AO-LADO-DO-WINDOWS](AO-LADO-DO-WINDOWS.md).
+
 ## Pôr todos os drivers e programas
 
 1. No Mac, junte tudo num arquivo só. O script baixa e confere os códigos de fora:

@@ -41,6 +41,13 @@
 #define RH_CMD_MENU	10
 #define RH_CMD_FIND	11
 #define RH_CMD_HOME	12
+#define RH_CMD_ADDRESS	13	/* handled in the window: go to the address box */
+#define RH_CMD_GO	14	/* open what rh_typed_address() gives */
+#define RH_CMD_CUT	15	/* only in the address box */
+#define RH_CMD_ALL	16
+#define RH_CMD_BIGGER	17
+#define RH_CMD_SMALLER	18
+#define RH_CMD_BOOKMARKS 19
 
 /* in rh_cocoa.m */
 int rh_open(int width, int height);
@@ -48,6 +55,9 @@ void rh_close(void);
 void rh_framebuffer(const unsigned char *rgb, int width, int height, int skip);
 void rh_blit(int x1, int y1, int x2, int y2);
 void rh_title(const char *utf8);
+/* what the toolbar shows; busy turns the reload button into stop */
+void rh_toolbar(const char *url_utf8, int back, int forward, int busy);
+const char *rh_typed_address(void);	/* UTF-8, valid until the next call */
 void rh_clipboard_set(const char *utf8);
 char *rh_clipboard_get(void);		/* malloc'd UTF-8, or NULL */
 void rh_pump(double seconds);		/* wait that long for events, at most */

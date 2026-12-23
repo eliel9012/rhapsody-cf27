@@ -19,6 +19,12 @@ static id view, delegate;
 static const unsigned char *fb;
 static int fbw, fbh, fbskip;
 
+#define BAR	34		/* height of the toolbar */
+static id address, backButton, forwardButton, reloadButton;
+static NSImage *reloadIcon, *stopIcon;
+static NSString *shown;		/* the address of the page */
+static char *typed;
+
 static NSString *
 utf8(const char *s)
 {
@@ -240,7 +246,61 @@ modifiers(unsigned int f)
 
 - (void)command:(id)sender
 {
-	rh_event(RH_EV_COMMAND, [sender tag], 0, 0);
+	id first = [window firstResponder];
+	int tag = [sender tag];
+
+	/* while the address box is being edited, these are about its text */
+	if ([first isKindOfClass:[NSText class]]) {
+		switch (tag) {
+		case RH_CMD_COPY:	[first copy:sender]; return;
+		case RH_CMD_PASTE:	[first paste:sender]; return;
+		case RH_CMD_CUT:	[first cut:sender]; return;
+		case RH_CMD_ALL:	[first selectAll:sender]; return;
+		}
+	}
+	switch (tag) {
+	case RH_CMD_CUT:
+	case RH_CMD_ALL:
+		return;
+	case RH_CMD_ADDRESS:
+		[address selectText:sender];
+		return;
+	}
+	rh_event(RH_EV_COMMAND, tag, 0, 0);
+}
+
+/* Return in the address box, or the button beside it */
+- (void)go:(id)sender
+{
+	NSData *d = [[address stringValue]
+	    dataUsingEncoding:NSUTF8StringEncoding];
+
+	if ([d length] == 0)
+		return;
+	if (typed)
+		free(typed);
+	typed = malloc([d length] + 1);
+	if (!typed)
+		return;
+	memcpy(typed, [d bytes], [d length]);
+	typed[[d length]] = 0;
+	[window makeFirstResponder:view];
+	rh_event(RH_EV_COMMAND, RH_CMD_GO, 0, 0);
+}
+
+/* Escape in the address box: give up and show the page's address again */
+- (BOOL)control:(NSControl *)c textView:(NSTextView *)t
+    doCommandBySelector:(SEL)s
+{
+	NSString *name = NSStringFromSelector(s);
+
+	if (![name isEqualToString:@"cancel:"] &&
+	    ![name isEqualToString:@"cancelOperation:"] &&
+	    ![name isEqualToString:@"complete:"])
+		return NO;
+	[window makeFirstResponder:view];
+	[address setStringValue:shown ? shown : @""];
+	return YES;
 }
 
 - (void)hide:(id)sender
@@ -277,14 +337,20 @@ menus(void)
 	NSMenu *bar = [[NSMenu alloc] initWithTitle:@"Links"], *m;
 
 	m = submenu(bar, "Arquivo");
-	item(m, "Novo endere\303\247o...", RH_CMD_OPEN, @"l");
+	item(m, "Abrir endere\303\247o", RH_CMD_ADDRESS, @"l");
+	item(m, "Favoritos...", RH_CMD_BOOKMARKS, @"b");
 	item(m, "Menu do Links", RH_CMD_MENU, @"m");
 	item(m, "Fechar", RH_CMD_CLOSE, @"w");
 	item(m, "Sair", RH_CMD_QUIT, @"q");
 	m = submenu(bar, "Editar");
+	item(m, "Recortar", RH_CMD_CUT, @"x");
 	item(m, "Copiar", RH_CMD_COPY, @"c");
 	item(m, "Colar", RH_CMD_PASTE, @"v");
+	item(m, "Selecionar tudo", RH_CMD_ALL, @"a");
 	item(m, "Procurar na p\303\241gina...", RH_CMD_FIND, @"f");
+	m = submenu(bar, "Exibir");
+	item(m, "Aumentar o texto", RH_CMD_BIGGER, @"=");
+	item(m, "Diminuir o texto", RH_CMD_SMALLER, @"-");
 	m = submenu(bar, "Ir");
 	item(m, "Voltar", RH_CMD_BACK, @"[");
 	item(m, "Avan\303\247ar", RH_CMD_FORWARD, @"]");
@@ -308,12 +374,187 @@ application(void)
 	}
 }
 
+/* ---- toolbar ---- */
+
+@interface RHBar : NSView
+@end
+
+@implementation RHBar
+- (BOOL)isOpaque { return YES; }
+- (void)drawRect:(NSRect)r
+{
+	NSRect b = [self bounds];
+
+	[[NSColor controlColor] set];
+	NSRectFill(r);
+	b.size.height = 1;
+	[[NSColor darkGrayColor] set];
+	NSRectFill(b);
+}
+@end
+
+enum { I_BACK, I_FORWARD, I_RELOAD, I_STOP, I_HOME };
+
+/* 16x16 pictures, drawn here so that there are no image files to carry */
+static NSImage *
+icon(int which)
+{
+	NSImage *i = [[NSImage alloc] initWithSize:NSMakeSize(16, 16)];
+
+	[i lockFocus];
+	[[NSColor colorWithCalibratedRed:0.15 green:0.2 blue:0.5 alpha:1]
+	    set];
+	PSnewpath();
+	switch (which) {
+	case I_FORWARD:
+		PStranslate(16, 0);
+		PSscale(-1, 1);
+		/* fall through */
+	case I_BACK:
+		PSmoveto(1, 8);
+		PSlineto(8, 15);
+		PSlineto(8, 11);
+		PSlineto(15, 11);
+		PSlineto(15, 5);
+		PSlineto(8, 5);
+		PSlineto(8, 1);
+		PSclosepath();
+		PSfill();
+		break;
+	case I_RELOAD:
+		PSsetlinewidth(2.2);
+		PSarc(8, 8, 5.2, 75, 360);
+		PSstroke();
+		PSnewpath();
+		PSmoveto(9.4, 7.5);
+		PSlineto(16, 7.5);
+		PSlineto(12.7, 12.5);
+		PSclosepath();
+		PSfill();
+		break;
+	case I_STOP:
+		[[NSColor colorWithCalibratedRed:0.75 green:0.1 blue:0.1
+		    alpha:1] set];
+		PSsetlinewidth(3);
+		PSmoveto(3, 3);
+		PSlineto(13, 13);
+		PSmoveto(3, 13);
+		PSlineto(13, 3);
+		PSstroke();
+		break;
+	case I_HOME:
+		PSmoveto(0.5, 8);
+		PSlineto(8, 15.5);
+		PSlineto(15.5, 8);
+		PSlineto(13, 8);
+		PSlineto(13, 1);
+		PSlineto(9.5, 1);
+		PSlineto(9.5, 6);
+		PSlineto(6.5, 6);
+		PSlineto(6.5, 1);
+		PSlineto(3, 1);
+		PSlineto(3, 8);
+		PSclosepath();
+		PSfill();
+		break;
+	}
+	[i unlockFocus];
+	return i;
+}
+
+static id
+button(NSView *bar, float x, float w, NSImage *image, int command,
+    const char *tip)
+{
+	NSButton *b = [[NSButton alloc] initWithFrame:NSMakeRect(x, 5, w, 24)];
+
+	[b setButtonType:NSMomentaryPushButton];
+	[b setTarget:delegate];
+	[b setAction:@selector(command:)];
+	[b setTag:command];
+	if (image) {
+		[b setImage:image];
+		[b setImagePosition:NSImageOnly];
+	}
+	if ([b respondsToSelector:@selector(setToolTip:)])
+		[b setToolTip:utf8(tip)];
+	[bar addSubview:b];
+	return b;
+}
+
+static NSView *
+toolbar(float y, float width)
+{
+	NSView *bar = [[RHBar alloc]
+	    initWithFrame:NSMakeRect(0, y, width, BAR)];
+	id go;
+
+	[bar setAutoresizingMask:NSViewWidthSizable | NSViewMinYMargin];
+	reloadIcon = icon(I_RELOAD);
+	stopIcon = icon(I_STOP);
+	backButton = button(bar, 5, 32, icon(I_BACK), RH_CMD_BACK, "Voltar");
+	forwardButton = button(bar, 38, 32, icon(I_FORWARD), RH_CMD_FORWARD,
+	    "Avan\303\247ar");
+	reloadButton = button(bar, 71, 32, reloadIcon, RH_CMD_RELOAD,
+	    "Recarregar ou parar");
+	button(bar, 104, 32, icon(I_HOME), RH_CMD_HOME,
+	    "P\303\241gina inicial");
+	address = [[NSTextField alloc]
+	    initWithFrame:NSMakeRect(144, 6, width - 144 - 54, 22)];
+	[address setFont:[NSFont systemFontOfSize:12]];
+	[[address cell] setScrollable:YES];
+	[address setAutoresizingMask:NSViewWidthSizable];
+	[address setTarget:delegate];
+	[address setAction:@selector(go:)];
+	[address setDelegate:delegate];
+	[bar addSubview:address];
+	go = button(bar, width - 48, 42, nil, 0, "Abrir o endere\303\247o");
+	[go setTitle:@"Ir"];
+	[go setAction:@selector(go:)];
+	[go setAutoresizingMask:NSViewMinXMargin];
+	[backButton setEnabled:NO];
+	[forwardButton setEnabled:NO];
+	return bar;
+}
+
+void
+rh_toolbar(const char *url, int back, int forward, int busy)
+{
+	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+	static int is_busy;
+	NSString *s = utf8(url);
+
+	if (!shown || ![shown isEqualToString:s]) {
+		[shown release];
+		shown = [s retain];
+		if ([address currentEditor] == nil)	/* not while typing */
+			[address setStringValue:s];
+	}
+	if ([backButton isEnabled] != (back ? YES : NO))
+		[backButton setEnabled:back ? YES : NO];
+	if ([forwardButton isEnabled] != (forward ? YES : NO))
+		[forwardButton setEnabled:forward ? YES : NO];
+	if (is_busy != busy) {
+		is_busy = busy;
+		[reloadButton setImage:busy ? stopIcon : reloadIcon];
+		[reloadButton setTag:busy ? RH_CMD_STOP : RH_CMD_RELOAD];
+	}
+	[pool release];
+}
+
+const char *
+rh_typed_address(void)
+{
+	return typed ? typed : "";
+}
+
 int
 rh_open(int width, int height)
 {
 	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
 	/* the resize bar is below the content: keep it on the screen */
-	NSRect r = NSMakeRect(2, 12, width, height);
+	NSRect r = NSMakeRect(2, 12, width, height + BAR);
+	NSView *content;
 
 	application();
 	window = [[NSWindow alloc] initWithContentRect:r styleMask:
@@ -321,10 +562,16 @@ rh_open(int width, int height)
 	    NSMiniaturizableWindowMask | NSResizableWindowMask
 	    backing:NSBackingStoreBuffered defer:NO];
 	view = [[RHView alloc] initWithFrame:NSMakeRect(0, 0, width, height)];
-	[window setContentView:view];
+	[view setAutoresizingMask:NSViewWidthSizable | NSViewHeightSizable];
+	content = [[NSView alloc]
+	    initWithFrame:NSMakeRect(0, 0, width, height + BAR)];
+	[content setAutoresizesSubviews:YES];
+	[content addSubview:view];
+	[content addSubview:toolbar(height, width)];
+	[window setContentView:content];
 	[window setDelegate:delegate];
 	[window setReleasedWhenClosed:NO];
-	[window setMinSize:NSMakeSize(320, 240)];
+	[window setMinSize:NSMakeSize(400, 240)];
 	[window setTitle:@"Links"];
 	[window setAcceptsMouseMovedEvents:YES];
 	[window makeFirstResponder:view];

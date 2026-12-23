@@ -77,3 +77,9 @@ binários, nem ROMs, nem imagens. Código aproveitado mantém o aviso de copyrig
   segmento `__ICON`; sem ele, nada acontece. Veja `browser/build.sh`.
 - Uma janela com o conteúdo colado no fundo da tela esconde a barra de
   redimensionar, que fica abaixo do conteúdo. Deixe 10 pontos.
+- Nunca rode duas compilações da mesma pasta ao mesmo tempo. Dois `strip` no
+  mesmo arquivo derrubam o kernel: em `ufs_rename`, o nome de origem some entre
+  as duas buscas e `ufs_remove` recebe um vnode nulo ("Kernel Trap", tipo 0Dh).
+- O 86Box ignora o `kill` comum. Desligue o Rhapsody por dentro
+  (`shutdown -h now`), use `kill -9` e confira com `pgrep`: dois emuladores no
+  mesmo disco o estragam, e o que fecha depois regrava o `86box.cfg`.

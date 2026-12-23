@@ -34,6 +34,8 @@ static struct {
 	int type, a, b, c;
 } evq[QUEUE];
 static int q_head, q_tail, q_pipe[2] = { -1, -1 };
+static struct session *the_ses;		/* the one window's session */
+int rh_busy;				/* set by change_screen_status() */
 static char start_page[1100];		/* set when run from Links.app */
 
 /* ---- framebuffer ----------------------------------------------------- */
@@ -167,6 +169,81 @@ key_event(int ch, int plain, int mod)
 	the_dev->keyboard_handler(the_dev, key, flags);
 }
 
+/*
+ * What was typed in the address box: an address, or words to search for.
+ * Words have a space, or neither a dot, a slash nor a colon.
+ */
+static void
+open_typed(void)
+{
+	static const char search[] = "https://lite.duckduckgo.com/lite/?q=";
+	const unsigned char *t = (const unsigned char *)rh_typed_address();
+	unsigned char *url;
+	int l, i;
+
+	while (*t == ' ')
+		t++;
+	if (!*t || !the_dev->extra_handler)
+		return;
+	url = init_str();
+	l = 0;
+	if (strstr((const char *)t, "://") == NULL &&
+	    (strchr((const char *)t, ' ') || (!strpbrk((const char *)t, "./:")
+	    && strcmp((const char *)t, "localhost")))) {
+		add_to_str(&url, &l, cast_uchar search);
+		for (i = 0; t[i]; i++) {
+			char hex[4];
+
+			if (t[i] < 128 && isalnum(t[i]))
+				add_chr_to_str(&url, &l, t[i]);
+			else {
+				sprintf(hex, "%%%02X", t[i]);
+				add_to_str(&url, &l, cast_uchar hex);
+			}
+		}
+	} else
+		add_to_str(&url, &l, (unsigned char *)t);
+	the_dev->extra_handler(the_dev, EV_EXTRA_OPEN_URL, url);
+	mem_free(url);
+}
+
+static void
+text_size(int change)
+{
+	int size;
+
+	if (!the_ses || !the_ses->screen)
+		return;
+	size = the_ses->ds.font_size + change;
+	if (size < 10 || size > 40)
+		return;
+	the_ses->ds.font_size = size;
+	html_interpret_recursive(the_ses->screen);
+	draw_formatted(the_ses);
+}
+
+/* Links calls this whenever its status line may have changed. */
+void
+rh_session_changed(struct session *ses)
+{
+	unsigned char *url = NULL, *text;
+
+	the_ses = ses;
+	if (ses->rq && ses->rq->url)
+		url = ses->rq->url;
+	else if (!list_empty(ses->history))
+		url = cur_loc(ses)->url;
+	/* the start page is not worth an address */
+	if (url && strcmp(cast_const_char url, start_page))
+		text = display_url(ses->term, url, 1);
+	else
+		text = stracpy(cast_uchar "");
+	rh_toolbar(cast_const_char text, !list_empty(ses->history) &&
+	    ses->history.next != ses->history.prev,
+	    !list_empty(ses->forward_history), rh_busy);
+	mem_free(text);
+}
+
 static void
 command(int c)
 {
@@ -184,6 +261,10 @@ command(int c)
 	case RH_CMD_CLOSE:	key = KBD_CLOSE; break;
 	case RH_CMD_MENU:	key = KBD_F10; break;
 	case RH_CMD_FIND:	key = KBD_FIND; break;
+	case RH_CMD_BOOKMARKS:	key = 's'; break;
+	case RH_CMD_BIGGER:	text_size(2); return;
+	case RH_CMD_SMALLER:	text_size(-2); return;
+	case RH_CMD_GO:		open_typed(); return;
 	case RH_CMD_HOME:
 		if (*start_page && the_dev->extra_handler)
 			the_dev->extra_handler(the_dev, EV_EXTRA_OPEN_URL,
@@ -320,7 +401,7 @@ static struct graphics_device *
 rh_init_device(void)
 {
 	/* what fits the 800x600 screen of the CF-27 */
-	int w = 794, h = 536;
+	int w = 794, h = 502;
 
 	if (the_dev)
 		return NULL;
@@ -577,7 +658,7 @@ struct graphics_driver rhapsody_driver = {
 void
 rh_arguments(int *argc, char ***argv)
 {
-	static char *nv[16];
+	static char *nv[32];
 	static char app[1024], cfg[1024], seed[1024], dl[1024];
 	char *home = getenv("HOME"), *p;
 	struct stat st;
@@ -617,6 +698,18 @@ rh_arguments(int *argc, char ***argv)
 		 * limit of 5 the program grew to 60 MB, half of the CF-27 */
 		nv[n++] = "-format-cache-size";
 		nv[n++] = "1";
+		/* white pages, and menus and scroll bars in the greys of the
+		 * system */
+		nv[n++] = "-html-g-background-color";
+		nv[n++] = "0xffffff";
+		nv[n++] = "-menu-background-color";
+		nv[n++] = "0xdddddd";
+		nv[n++] = "-scroll-bar-area-color";
+		nv[n++] = "0xcccccc";
+		nv[n++] = "-scroll-bar-bar-color";
+		nv[n++] = "0x8888bb";
+		nv[n++] = "-scroll-bar-frame-color";
+		nv[n++] = "0x666666";
 	}
 	nv[n++] = start_page;
 	nv[n] = NULL;

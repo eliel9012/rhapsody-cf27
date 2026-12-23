@@ -16,7 +16,8 @@ Tudo abaixo funciona no 86Box, junto, na mesma máquina. **Nada foi testado aind
 | [Rede](docs/REDE.md) | cartão 3Com 3C589D, DHCP e DNS |
 | [Internet discada](ppp) | PPP pela porta serial |
 | [SSH](ssh) e [HTTPS](tls) | cliente Dropbear e TLS 1.2 |
-| [Navegador](browser) | Links gráfico, com HTTPS e imagens, sem JavaScript |
+| [Navegador](browser) | Links gráfico com barra nativa, HTTPS e imagens, sem JavaScript; também em [repositório próprio](https://github.com/eliel9012/links-rhapsody) |
+| [Ao lado do Windows](docs/AO-LADO-DO-WINDOWS.md) | partir de uma partição, pelo menu do Windows XP; ensaiado no 86Box |
 
 ![Wikipédia no Rhapsody](docs/img/links-wikipedia.png)
 

@@ -1,7 +1,11 @@
 # Navegador: Links gráfico
 
-[Links](http://links.twibright.com/) 2.30 com janela própria do Rhapsody
-(AppKit) e HTTPS pelo [BearSSL](../tls). Abre sites de hoje que funcionem sem
+Quem quer só o navegador encontra tudo em
+[links-rhapsody](https://github.com/eliel9012/links-rhapsody). O trabalho é feito
+aqui, e `tools/exporta-navegador.sh` copia para lá.
+
+[Links](http://links.twibright.com/) 2.30 com janela e barra próprias do
+Rhapsody (AppKit) e HTTPS pelo [BearSSL](../tls). Abre sites de hoje que funcionem sem
 JavaScript: Wikipédia, DuckDuckGo Lite, CNN Lite, NPR em texto, FrogFind.
 
 ![Wikipédia no Links](../docs/img/links-wikipedia.png)
@@ -27,10 +31,12 @@ O programa fica em `/Local/Applications/Links.app`.
 
 | Tecla | Ação |
 |---|---|
-| Command-L | abrir endereço |
+| Command-L | ir ao campo de endereço, que também busca; Esc desiste |
 | Command-[ e Command-] | voltar e avançar |
 | Command-R | recarregar |
 | Command-F | procurar na página |
+| Command-= e Command-- | tamanho do texto |
+| Command-B | favoritos |
 | Command-Shift-H | página inicial |
 | Esc | menu do Links |
 

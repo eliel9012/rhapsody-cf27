@@ -3,7 +3,7 @@
 **Objetivo:** Rhapsody DR2 (Intel) no Panasonic CF-27EJ6K3EE com cor em 800x600, som, rede, USB e programas de Mac 68k, chegando ao notebook com o máximo já testado em emulador.
 
 **Regras**
-- O disco atual do CF-27 (Windows XP e 98 SE) não é alterado: usamos outro disco ou CompactFlash.
+- O disco do CF-27 não pode ser trocado: o Rhapsody entra numa quarta partição, com cópia de segurança antes, e o Windows XP e o 98 SE continuam como estão. Veja [AO-LADO-DO-WINDOWS](../AO-LADO-DO-WINDOWS.md).
 - Mídia da Apple, ROMs, imagens de disco e drivers de terceiros sem licença nunca entram no Git.
 - Antes de cada driver novo, uma cópia do disco virtual. O driver VGA continua instalado como reserva.
 - "Pronto" exige teste registrado, dizendo onde foi feito: 86Box ou CF-27.
@@ -36,7 +36,8 @@ Usamos a versão em desenvolvimento do 86Box (7.0, commit 23f3903), compilada co
 
 ## Fase 3: primeira ida ao CF-27
 - [ ] Coletar no XP/98 os dados que faltam (docs/HARDWARE.md)
-- [ ] Gravar a imagem num disco separado e iniciar em VGA; guardar o log
+- [x] Ensaiar no 86Box a partida de uma quarta partição, chamada por um arquivo (23/12/2026)
+- [ ] Levantar as partições do notebook, copiar o disco e gravar a imagem na partição nova; iniciar em VGA e guardar o log
 - [ ] Testar o VBE no aparelho
 **Pronto quando:** a área de trabalho abre no CF-27. Fica cedo de propósito, para descobrir logo os problemas reais.
 

@@ -16,7 +16,7 @@ base para o navegador.
 
 No Mac: `tls/fetch.sh /tmp/tls-src`. Leve para o Rhapsody a pasta `tls`, o
 BearSSL descompactado (em `/usr/local/src/bearssl-0.6`) e o `cacert.pem`
-(veja [DESENVOLVER](../docs/DESENVOLVER.md)). No Rhapsody, como root:
+(veja [DESENVOLVER](https://github.com/eliel9012/rhapsody-cf27/blob/main/docs/DESENVOLVER.md)). No Rhapsody, como root:
 
     date -u 202612222100            # o relógio costuma dizer 1998
     cd /usr/local/src/tls

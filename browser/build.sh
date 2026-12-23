@@ -1,7 +1,7 @@
 #!/bin/sh
 # Run inside Rhapsody: build.sh DIR
 # DIR is the folder made by fetch.sh.  Needs tls/ built and installed first
-# (BearSSL and rhrand in /usr/local), and its sources next to browser/.
+# (BearSSL and rhrand in /usr/local), and its sources in ./tls or ../tls.
 # Makes DIR/Links.app; "build.sh DIR install" also copies it to
 # /Local/Applications.
 dir=$1
@@ -11,7 +11,8 @@ here=`dirname $0`
 here=`cd $here && pwd`
 prefix=${PREFIX:-/usr/local}
 bearssl=${BEARSSL:-$prefix/src/bearssl-0.6}
-tls=$here/../tls
+tls=$here/tls
+[ -d $tls ] || tls=$here/../tls
 [ -f $bearssl/inc/bearssl.h ] || { echo "no BearSSL at $bearssl"; exit 1; }
 [ -f $tls/rhtls.c ] || { echo "no $tls/rhtls.c"; exit 1; }
 [ -f $dir/out/libjpeg.a ] || sh $here/build-libs.sh $dir || exit 1
