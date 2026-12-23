@@ -1,0 +1,15 @@
+"Title" = "VESA VBE 2.0 / NeoMagic 256AV";
+"Family" = "Display";
+"Version" = "5.01";
+"Instance" = "0";
+"Driver Name" = "VBEDisplayDriver";
+"Server Name" = "VBEDisplayDriver";
+"Bus Type" = "EISA";
+"Location" = "";
+"DMA Channels" = "";
+"IRQ Levels" = "";
+"I/O Ports" = "0x3b0-0x3df";
+/* the first range is a placeholder for the framebuffer */
+"Memory Maps" = "0x0f800000-0x0fbfffff 0xa0000-0xbffff 0xc0000-0xcffff";
+"VGA Memory Maps" = "0xa0000-0xbffff 0xc0000-0xcffff";
+"Display Mode" = "Height:600 Width:800 Refresh:60Hz ColorSpace:RGB:555/16";

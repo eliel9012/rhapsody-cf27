@@ -61,3 +61,9 @@ binários, nem ROMs, nem imagens. Código aproveitado mantém o aviso de copyrig
   `-traditional-cpp` resolve.
 - O `make` é o GNU 3.74, sem pré-requisitos de ordem (`|`), e o `ar` corta
   nomes compridos.
+- A página do Mach tem 8 KB. Uma faixa de memória com tamanho múltiplo só de
+  4 KB derruba o kernel mais tarde (`pmap_remove_range`).
+- O servidor de janelas mapeia a primeira faixa de memória do dispositivo de
+  vídeo: o framebuffer tem de estar nela.
+- No 86Box, `regs` e `memr ... linear` (endereço do kernel + `C0000000h`) dão a
+  pilha de um pânico.

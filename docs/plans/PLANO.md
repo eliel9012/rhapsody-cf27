@@ -23,15 +23,15 @@ Usamos a versão em desenvolvimento do 86Box (7.0, commit 23f3903), compilada co
 
 ## Fase 1: sistema base (86Box)
 - [x] Instalar a DR2 em disco IDE de 2 GB, com som e rede desligados (86Box, 22/12/2026)
-- [ ] Passar pelo assistente inicial, chegar à área de trabalho, desligar e guardar cópia do disco limpo
-- [ ] Instalar DeveloperTools e DeveloperLibs; compilar e carregar um driver mínimo
-- [ ] Canal de arquivos entre o Mac e a máquina virtual
+- [x] Passar pelo assistente inicial, chegar à área de trabalho, desligar e guardar cópia do disco limpo
+- [x] Instalar DeveloperTools e DeveloperLibs; compilar e carregar um driver mínimo
+- [x] Canal de arquivos entre o Mac e a máquina virtual
 **Pronto quando:** um driver compilado dentro do Rhapsody carrega e escreve no log.
 
 ## Fase 2: cor em 800x600
 - [x] Cor no 86Box com um driver da própria DR2 (#9 Motion 771, 800x600, RGB:555/16; 22/12/2026)
-- [ ] Driver VBE genérico para DriverKit. O VBE do OPENSTEP 4.2 depende do carregador dele e não serve como está; o driver S3 da DR2 contém uma classe VESA que chama a BIOS de vídeo, prova de que é possível
-- [ ] Testar em duas placas emuladas
+- [x] Driver VBE genérico, [`video`](../../video): executa a BIOS da placa num interpretador dentro do kernel
+- [x] Testar em placas emuladas: três funcionam, três são recusadas e ficam em VGA
 **Pronto quando:** 800x600 em 15/16 bits funciona em ambas, e um modo inválido volta para VGA.
 
 ## Fase 3: primeira ida ao CF-27
@@ -41,6 +41,7 @@ Usamos a versão em desenvolvimento do 86Box (7.0, commit 23f3903), compilada co
 **Pronto quando:** a área de trabalho abre no CF-27. Fica cedo de propósito, para descobrir logo os problemas reais.
 
 ## Fase 4: NeoMagic nativo
+- [ ] Detecção e tamanho do painel estão escritos no driver VBE, só com testes simulados
 - [ ] Modo 800x600 no painel sem depender da BIOS (referência: driver do X.Org, licença permissiva)
 - [ ] Modelo simplificado do NM2200 no 86Box para achar erros de programação
 - [ ] Cursor por hardware e aceleração, se o DriverKit permitir
@@ -52,8 +53,10 @@ Usamos a versão em desenvolvimento do 86Box (7.0, commit 23f3903), compilada co
 **Pronto quando:** um tom conhecido toca pelo sistema com a frequência certa no 86Box, e o CF-27 toca som.
 
 ## Fase 6: USB
-- [ ] Avaliar os drivers UHCI que já existem para OPENSTEP 4.2 (SLSX, licença BSD; turbolent, sem licença declarada) e recompilar para a DR2
-- [ ] Armazenamento, depois mouse e teclado (reaproveitando nosso leitor HID do driver do NT)
+- [x] Driver UHCI, [`usb`](../../usb), a partir do SLSX (BSD)
+- [x] Hub, teclado, mouse e pendrive no 86Box
+- [ ] Testar no CF-27
+- [ ] Ler pendrives FAT
 **Pronto quando:** pendrive monta e mouse funciona no 86Box com USB e no CF-27.
 
 ## Fase 7: rede
