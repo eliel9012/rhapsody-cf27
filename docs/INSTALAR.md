@@ -15,3 +15,27 @@ Feito com `tools/vm-start.sh vm/cf27 /tmp/cf27.sock` e `tools/vm.py`.
 Resultado: o assistente inicial abre em 800x600 com milhares de cores.
 
 ![Assistente inicial em cores](img/dr2-800x600-cor.png)
+
+## Pôr todos os drivers
+
+1. No computador moderno, baixe o microcódigo do som: `sh sound/fetch-microcode.sh`.
+2. Copie as pastas `guest net ppp usb video sound` para `/usr/local/src` da DR2.
+   [REDE.md](REDE.md) mostra como ligar a rede do emulador; `tools/leva.sh` copia uma pasta por ela.
+3. Na DR2, como root:
+
+```sh
+cd /usr/local/src
+sh guest/instalar-tudo.sh cf27
+```
+
+4. Reinicie.
+
+O cartão de rede não divide a interrupção. Se o som ou outro dispositivo sumir, veja no
+`dmesg` se os dois querem a mesma IRQ e escolha outra para o cartão:
+
+```sh
+IRQ=10 sh guest/rede.sh EtherLink3 EtherLink3PCMCIA dhcp cf27
+```
+
+Testado em 22/12/2026, a partir de um sistema limpo no 86Box: um tom de 10 s sem falhas
+enquanto 19 MB chegavam pela rede e o pendrive era lido, com os dados conferidos.

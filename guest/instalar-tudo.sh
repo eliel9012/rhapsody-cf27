@@ -1,0 +1,35 @@
+#!/bin/sh
+# Build and install every driver and network piece of this project, in DR2,
+# as root.  The folders must be side by side, for example in /usr/local/src:
+#   guest net ppp usb video sound      (see docs/INSTALAR.md)
+# usage: sh guest/instalar-tudo.sh HOSTNAME       then restart
+# The PC Card gets IRQ 11; put IRQ=10 (or 3) before the command to change it.
+H=${1:?usage: $0 HOSTNAME}
+cd `dirname $0`/.. || exit 1
+SRC=`pwd`
+mkdir -p /usr/local/bin /usr/local/sbin
+cp guest/rede.sh guest/pega.pl /usr/local/bin
+chmod 755 /usr/local/bin/rede.sh /usr/local/bin/pega.pl
+fail() { echo "FAILED: $1"; exit 1; }
+step() { echo "== $1"; }
+step "name server relay and DHCP"
+sh net/dnsrelay/install.sh || fail dnsrelay
+sh net/dhcpc/install.sh || fail dhcpc
+step PPP
+(cd ppp/kernel && make) >/tmp/ppp.log 2>&1 && (cd ppp/pppd && make) >>/tmp/ppp.log 2>&1 || fail "ppp, see /tmp/ppp.log"
+sh ppp/install.sh || fail ppp
+step USB
+(cd usb && make >/tmp/usb.log 2>&1 && sh install.sh) || fail "usb, see /tmp/usb.log"
+step sound
+if [ -f sound/microcode/yds_hwmcode.h ]; then
+  (cd sound && sh install.sh >/tmp/sound.log 2>&1) || fail "sound, see /tmp/sound.log"
+else
+  echo "skipped: run sound/fetch-microcode.sh on a modern computer first"
+fi
+step video
+(cd video && gnumake >/tmp/video.log 2>&1 && sh install.sh) || fail "video, see /tmp/video.log"
+step "3Com 3C589 PC Card, with DHCP"
+sh guest/pccard.sh
+IRQ=${IRQ:-11} sh guest/rede.sh EtherLink3 EtherLink3PCMCIA dhcp $H
+sync
+echo "all installed: restart"

@@ -76,6 +76,7 @@ Detalhes em [REDE.md](../REDE.md).
 Exige ROM de Mac e Mac OS do usuário. Programas PowerPC ficam fora.
 
 ## Fase 9: disco final
+- [x] Instalador único, `guest/instalar-tudo.sh`, com todos os drivers testados juntos no 86Box
 - [ ] Imagem com VGA, VBE e NeoMagic escolhíveis na partida e coleta de log
 - [ ] Teste completo no CF-27 e guia de gravação
 

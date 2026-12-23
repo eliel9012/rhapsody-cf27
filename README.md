@@ -2,14 +2,32 @@
 
 Projeto para levar o Rhapsody Developer Release 2 para Intel (Apple, 1998) a um Panasonic Toughbook CF-27: cor em 800x600, som, rede, USB e programas de Mac 68k. Tudo o que for possível é testado antes no 86Box.
 
-- [Plano por fases](docs/plans/PLANO.md)
+![Rhapsody DR2 com o driver de vídeo deste projeto](docs/img/dr2-driver-proprio.png)
+
+## Situação
+
+Tudo abaixo funciona no 86Box, junto, na mesma máquina. **Nada foi testado ainda no CF-27.**
+
+| Parte | O que faz |
+|---|---|
+| [Vídeo](video) | 800x600 com cores pela BIOS da placa (VBE 2.0) |
+| [Som](sound) | Yamaha YMF744, reprodução |
+| [USB](usb) | teclado, mouse, hub e pendrive (sem ler FAT) |
+| [Rede](docs/REDE.md) | cartão 3Com 3C589D, DHCP e DNS |
+| [Internet discada](ppp) | PPP pela porta serial |
+| [SSH](ssh) e [HTTPS](tls) | cliente Dropbear e TLS 1.2 |
+
+Um navegador gráfico está em construção.
+
+## Guias
+
+- [Instalar no 86Box e pôr os drivers](docs/INSTALAR.md)
 - [Hardware do CF-27](docs/HARDWARE.md)
-- [Como instalar no 86Box](docs/INSTALAR.md)
+- [Compilar e depurar na DR2](docs/DESENVOLVER.md)
 - [O que há na DR2](docs/DR2.md)
+- [Plano por fases](docs/plans/PLANO.md)
 
-Situação: a DR2 está instalada e inicia em cores no 86Box; o assistente inicial ainda não foi concluído. Nada foi testado ainda no notebook.
-
-![Rhapsody DR2 em 800x600](docs/img/dr2-800x600-cor.png)
+## O que não está aqui
 
 Este repositório não contém mídia da Apple, ROMs nem imagens de disco. Você precisa das suas próprias cópias, em `media/`.
 
