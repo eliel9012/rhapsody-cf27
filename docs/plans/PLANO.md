@@ -47,8 +47,9 @@ Usamos a versão em desenvolvimento do 86Box (7.0, commit 23f3903), compilada co
 **Pronto quando:** funciona no CF-27 após dez partidas seguidas.
 
 ## Fase 5: som
-- [ ] Modo compatível com Sound Blaster Pro do YMF744, com o driver SB da DR2
-- [ ] Driver PCI próprio (referência: `yds` do NetBSD/OpenBSD, BSD). O microcódigo é da Yamaha: verificar os termos antes de distribuir
+- [ ] Driver PCI próprio para o YMF744, testado no 86Box (referência: `yds` do NetBSD/OpenBSD, BSD). O microcódigo é da Yamaha: verificar os termos antes de distribuir
+- [ ] Reserva: modo compatível com Sound Blaster Pro, com o driver SB da DR2
+**Pronto quando:** um tom conhecido toca pelo sistema com a frequência certa no 86Box, e o CF-27 toca som.
 
 ## Fase 6: USB
 - [ ] Avaliar os drivers UHCI que já existem para OPENSTEP 4.2 (SLSX, licença BSD; turbolent, sem licença declarada) e recompilar para a DR2
@@ -56,8 +57,14 @@ Usamos a versão em desenvolvimento do 86Box (7.0, commit 23f3903), compilada co
 **Pronto quando:** pendrive monta e mouse funciona no 86Box com USB e no CF-27.
 
 ## Fase 7: rede
-- [ ] 86Box com placa DEC 21140, que a DR2 já suporta
-- [ ] CF-27: placa PC Card de 16 bits NE2000 e ativação do modo 82365 na ponte Ricoh
+- [x] Intel 82557 no 86Box, com o driver da DR2
+- [x] 3Com 3C589D em PC Card no 86Box, com os drivers da DR2
+- [x] Discagem pela serial, com PPP
+- [x] DHCP
+- [ ] CF-27: ativar o modo 82365 na ponte Ricoh e testar uma 3C589D
+- [ ] Cliente SSH e TLS atual
+- [ ] Navegador que abra sites de hoje
+Detalhes em [REDE.md](../REDE.md).
 
 ## Fase 8: programas de Mac 68k
 - [ ] Basilisk II (GPL) reduzido ao GCC 2.7.2 da DR2, com tela, teclado, mouse e som
