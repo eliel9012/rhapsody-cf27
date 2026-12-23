@@ -1,0 +1,15 @@
+"Title" = "USB (UHCI): keyboard, mouse, hub, disk";
+"Family" = "SCSI";
+"Bus Type" = "EISA";
+"Location" = "";
+"Instance" = "0";
+"Version" = "0.1";
+"Driver Name" = "UHCIUSB";
+"Class Names" = "UHCIUSB";
+"Server Name" = "UHCIUSB";
+"IRQ Levels" = "";
+"Share IRQ Levels" = "Yes";
+"DMA Channels" = "";
+"Memory Maps" = "";
+"I/O Ports" = "";
+"Verbose" = "No";
