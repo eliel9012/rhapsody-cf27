@@ -1,0 +1,280 @@
+diff -ruN a/src/Unix/timer_unix.cpp b/src/Unix/timer_unix.cpp
+--- a/src/Unix/timer_unix.cpp
++++ b/src/Unix/timer_unix.cpp
+@@ -237,6 +237,7 @@
+ #define USE_COND_TIMEDWAIT
+ #endif
+ 
++#ifndef RHAPSODY	/* there it is in sys_rhapsody.cpp */
+ void Delay_usec(uint32 usec)
+ {
+ 	int was_error;
+@@ -297,3 +298,4 @@
+ #endif
+ 	} while (was_error && (errno == EINTR));
+ }
++#endif
+diff -ruN a/src/emul_op.cpp b/src/emul_op.cpp
+--- a/src/emul_op.cpp
++++ b/src/emul_op.cpp
+@@ -531,6 +531,13 @@
+ 			FlushCodeCache(Mac2HostAddr(r->a[0]), r->a[1]);
+ 			break;
+ 
++		case M68K_EMUL_OP_IDLE_TIME:	// SynchIdleTime() patch
++			// Sleep if no events pending
++			if (ReadMacInt32(0x14c) == 0)
++				Delay_usec(8000);
++			r->a[0] = ReadMacInt32(0x2b6);
++			break;
++
+ 		case M68K_EMUL_OP_DEBUGUTIL:
+ 		//	printf("DebugUtil d0=%08lx  a5=%08lx\n", r->d[0], r->a[5]);
+ 			r->d[0] = DebugUtil(r->d[0]);
+diff -ruN a/src/include/emul_op.h b/src/include/emul_op.h
+--- a/src/include/emul_op.h
++++ b/src/include/emul_op.h
+@@ -88,6 +88,7 @@
+ 	M68K_EMUL_OP_SOUNDIN_STATUS,
+ 	M68K_EMUL_OP_SOUNDIN_CLOSE,
+ 	M68K_EMUL_OP_DEBUGUTIL,
++	M68K_EMUL_OP_IDLE_TIME,
+ 	M68K_EMUL_OP_MAX				// highest number
+ };
+ 
+diff -ruN a/src/prefs_items.cpp b/src/prefs_items.cpp
+--- a/src/prefs_items.cpp
++++ b/src/prefs_items.cpp
+@@ -56,6 +56,7 @@
+ 	{"nocdrom", TYPE_BOOLEAN, false,  "don't install CD-ROM driver"},
+ 	{"nosound", TYPE_BOOLEAN, false,  "don't enable sound output"},
+ 	{"noclipconversion", TYPE_BOOLEAN, false, "don't convert clipboard contents"},
++	{"idlewait", TYPE_BOOLEAN, false, "sleep when idle"},
+ 	{"nogui", TYPE_BOOLEAN, false,    "disable GUI"},
+ 	{NULL, TYPE_END, false, NULL} // End of list
+ };
+@@ -80,5 +81,6 @@
+ 	PrefsAddBool("nocdrom", false);
+ 	PrefsAddBool("nosound", false);
+ 	PrefsAddBool("noclipconversion", false);
++	PrefsAddBool("idlewait", true);
+ 	PrefsAddBool("nogui", false);
+ }
+diff -ruN a/src/rsrc_patches.cpp b/src/rsrc_patches.cpp
+--- a/src/rsrc_patches.cpp
++++ b/src/rsrc_patches.cpp
+@@ -25,6 +25,7 @@
+ #include "macos_util.h"
+ #include "main.h"
+ #include "emul_op.h"
++#include "prefs.h"
+ #include "audio.h"
+ #include "audio_defs.h"
+ #include "rsrc_patches.h"
+@@ -53,6 +54,32 @@
+ 
+ 
+ /*
++ *  Install SynchIdleTime() patch
++ */
++
++static void patch_idle_time(uint8 *p, uint32 size, int n = 1)
++{
++	if (!PrefsFindBool("idlewait"))
++		return;
++
++	static const uint8 dat[] = {0x70, 0x03, 0xa0, 0x9f};
++	uint32 base = find_rsrc_data(p, size, dat, sizeof(dat));
++	if (base) {
++		uint8 *pbase = p + base - 0x80;
++		static const uint8 dat2[] = {0x20, 0x78, 0x02, 0xb6, 0x41, 0xe8, 0x00, 0x80};
++		base = find_rsrc_data(pbase, 0x80, dat2, sizeof(dat2));
++		if (base) {
++			uint16 *p16 = (uint16 *)(pbase + base);
++			*p16++ = htons(M68K_EMUL_OP_IDLE_TIME);
++			*p16 = htons(M68K_NOP);
++			FlushCodeCache(pbase + base, 4);
++			D(bug("  patch %d applied\n", n));
++		}
++	}
++}
++
++
++/*
+  *  Resource patches via vCheckLoad
+  */
+ 
+@@ -204,6 +231,9 @@
+ 			D(bug("  patch 1 applied\n"));
+ 		}
+ 
++		// Patch SynchIdleTime()
++		patch_idle_time(p, size, 2);
++
+ 	} else if (type == FOURCC('l','p','c','h') && id == 24) {
+ 		D(bug(" lpch 24 found\n"));
+ 
+@@ -245,6 +275,9 @@
+ 			FlushCodeCache(p + base, 6);
+ 			D(bug("  patch 2 applied\n"));
+ 		}
++
++		// Patch SynchIdleTime()
++		patch_idle_time(p, size, 3);
+ 
+ 	} else if (type == FOURCC('t','h','n','g') && id == -16563) {
+ 		D(bug(" thng -16563 found\n"));
+diff -ruN a/src/slirp/misc.c b/src/slirp/misc.c
+--- a/src/slirp/misc.c
++++ b/src/slirp/misc.c
+@@ -72,19 +72,20 @@
+  */
+ void getouraddr()
+ {
+-	char buff[256];
++	/* The address in use, without asking a name server: connecting a
++	   datagram socket chooses the route and sends nothing */
++	struct sockaddr_in sa;
++	int len = sizeof(sa), s = socket(AF_INET, SOCK_DGRAM, 0);
+ 
+-	if (gethostname(buff, sizeof(buff)) == 0)
+-	{
+-		struct addrinfo hints = { 0 };
+-		hints.ai_flags = AI_NUMERICHOST;
+-		hints.ai_family = AF_INET;
+-		struct addrinfo* ai;
+-		if (getaddrinfo(buff, NULL, &hints, &ai) == 0)
+-		{
+-			our_addr = *(struct in_addr *)ai->ai_addr->sa_data;
+-			freeaddrinfo(ai);
+-		}
++	memset(&sa, 0, sizeof(sa));
++	sa.sin_family = AF_INET;
++	sa.sin_port = htons(53);
++	sa.sin_addr.s_addr = htonl(0xc6290004);
++	if (s >= 0) {
++		if (connect(s, (struct sockaddr *)&sa, sizeof(sa)) == 0 &&
++		    getsockname(s, (struct sockaddr *)&sa, &len) == 0)
++			our_addr = sa.sin_addr;
++		close(s);
+ 	}
+     if (our_addr.s_addr == 0)
+         our_addr.s_addr = loopback_addr.s_addr;
+diff -ruN a/src/slirp/slirp.c b/src/slirp/slirp.c
+--- a/src/slirp/slirp.c
++++ b/src/slirp/slirp.c
+@@ -98,8 +98,10 @@
+         if (sscanf(buff, "nameserver%*[ \t]%256s", buff2) == 1) {
+             if (!inet_aton(buff2, &tmp_addr))
+                 continue;
++#ifndef RHAPSODY	/* dnsrelay answers at 127.0.0.1 only */
+             if (tmp_addr.s_addr == loopback_addr.s_addr)
+                 tmp_addr = our_addr;
++#endif
+             /* If it's the first one, set it to dns_addr */
+             if (!found)
+                 *pdns_addr = tmp_addr;
+diff -ruN a/src/slirp/socket.c b/src/slirp/socket.c
+--- a/src/slirp/socket.c
++++ b/src/slirp/socket.c
+@@ -513,9 +513,9 @@
+ 	  addr.sin_addr = so->so_faddr;
+ 	addr.sin_port = so->so_fport;
+ 
+-	char addrstr[INET_ADDRSTRLEN];
++	{ char addrstr[INET_ADDRSTRLEN];
+ 	DEBUG_MISC((dfd, " sendto()ing, addr.sin_port=%d, addr.sin_addr.s_addr=%.16s\n",
+-		ntohs(addr.sin_port), inet_ntop(AF_INET, &addr.sin_addr, addrstr, sizeof(addrstr))));
++		ntohs(addr.sin_port), inet_ntop(AF_INET, &addr.sin_addr, addrstr, sizeof(addrstr)))); }
+ 	
+ 	/* Don't care what port we get */
+ 	ret = sendto(so->s, m->m_data, m->m_len, 0,
+diff -ruN a/src/slirp/tcp_subr.c b/src/slirp/tcp_subr.c
+--- a/src/slirp/tcp_subr.c
++++ b/src/slirp/tcp_subr.c
+@@ -405,11 +405,11 @@
+       addr.sin_addr = so->so_faddr;
+     addr.sin_port = so->so_fport;
+ 
+-	char addrstr[INET_ADDRSTRLEN];
++	{ char addrstr[INET_ADDRSTRLEN];
+     DEBUG_MISC((dfd, " connect()ing, addr.sin_port=%d, "
+ 		"addr.sin_addr.s_addr=%.16s\n", 
+ 		ntohs(addr.sin_port), inet_ntop(AF_INET, &addr.sin_addr,
+-			addrstr, sizeof(addrstr))));
++			addrstr, sizeof(addrstr)))); }
+     /* We don't care what port we get */
+     ret = connect(s,(struct sockaddr *)&addr,sizeof (addr));
+     
+diff -ruN a/src/uae_cpu/fpu/fpu_uae.cpp b/src/uae_cpu/fpu/fpu_uae.cpp
+--- a/src/uae_cpu/fpu/fpu_uae.cpp
++++ b/src/uae_cpu/fpu/fpu_uae.cpp
+@@ -919,6 +919,22 @@
+   return 1;
+ }
+ 
++/* Rounds as FPCR says; the plain C conversion always cuts the fraction.
++   A number that does not fit becomes the nearest limit, as on the 68881.
++   The plain C conversion gives 0x80000000 on Intel. */
++static double to_limit (double v, double lo, double hi)
++{
++	switch ((regs.fpcr >> 4) & 3) {
++		case 0: v = rint (v); break;
++		case 2: v = floor (v); break;
++		case 3: v = ceil (v); break;
++	}
++	return v <= lo ? lo : v >= hi ? hi : v;
++}
++#define to_long(v) ((uae_s32) to_limit ((v), -2147483648.0, 2147483647.0))
++#define to_word(v) ((uae_s16) (uae_s32) to_limit ((v), -32768.0, 32767.0))
++#define to_byte(v) ((uae_s8) (uae_s32) to_limit ((v), -128.0, 127.0))
++
+ static __inline__ int put_fp_value (double value, uae_u32 opcode, uae_u16 extra)
+ {
+   uae_u16 tmp;
+@@ -946,15 +962,15 @@
+     case 0:
+ 			switch (size) {
+ 				case 6:
+-					m68k_dreg (regs, reg) = (((int) value & 0xff)
++					m68k_dreg (regs, reg) = ((to_byte (value) & 0xff)
+ 				    | (m68k_dreg (regs, reg) & ~0xff));
+ 					break;
+ 				case 4:
+-					m68k_dreg (regs, reg) = (((int) value & 0xffff)
++					m68k_dreg (regs, reg) = ((to_word (value) & 0xffff)
+ 				    | (m68k_dreg (regs, reg) & ~0xffff));
+ 					break;
+ 				case 0:
+-					m68k_dreg (regs, reg) = (int) value;
++					m68k_dreg (regs, reg) = to_long (value);
+ 					break;
+ 				case 1:
+ 					m68k_dreg (regs, reg) = from_single(value);
+@@ -1009,7 +1025,7 @@
+   }
+   switch (size) {
+     case 0:
+-			put_long (ad, (uae_s32) value);
++			put_long (ad, to_long (value));
+ 			break;
+     case 1:
+ 			put_long (ad, from_single(value));
+@@ -1037,7 +1053,7 @@
+ 			}
+ 			break;
+ 		case 4:
+-			put_word(ad, (uae_s16) value);
++			put_word(ad, to_word (value));
+ 			break;
+     case 5:{
+ 	    uae_u32 wrd1, wrd2;
+@@ -1048,7 +1064,7 @@
+ 			}
+ 			break;
+     case 6:
+-			put_byte(ad, (uae_s8) value);
++			put_byte(ad, to_byte (value));
+ 			break;
+     default:
+ 			return 0;

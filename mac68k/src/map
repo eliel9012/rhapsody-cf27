@@ -1,0 +1,45 @@
+/* map - the little of std::map that Basilisk II uses (short lists only) */
+#ifndef RH_MAP
+#define RH_MAP
+
+template<class K, class V> struct rh_pair { K first; V second; };
+
+template<class K, class V> class map {
+public:
+	typedef rh_pair<K, V> *iterator;
+	typedef const rh_pair<K, V> *const_iterator;
+	map() : n(0) {}
+	iterator begin() { return d; }
+	iterator end() { return d + n; }
+	unsigned size() const { return n; }
+	void clear() { n = 0; }
+	iterator find(const K &k)
+	{
+		iterator i = d;
+		while (i != d + n && i->first != k) i++;
+		return i;
+	}
+	V &operator[](const K &k)
+	{
+		iterator i = find(k);
+		if (i == d + n) {
+			if (n == MAX) i = d;	/* full: the first one gives its place */
+			else n++;
+			i->first = k;
+			i->second = V();
+		}
+		return i->second;
+	}
+	unsigned erase(const K &k)
+	{
+		iterator i = find(k);
+		if (i == d + n) return 0;
+		*i = d[--n];
+		return 1;
+	}
+private:
+	enum { MAX = 64 };
+	rh_pair<K, V> d[MAX];
+	unsigned n;
+};
+#endif

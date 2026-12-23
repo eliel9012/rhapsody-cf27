@@ -1,0 +1,40 @@
+/* vector - the little of std::vector that Basilisk II uses; DR2 has no STL */
+#ifndef RH_VECTOR
+#define RH_VECTOR
+
+#ifndef NO_STD_NAMESPACE
+#define NO_STD_NAMESPACE
+#endif
+
+template<class T> class vector {
+public:
+	typedef T *iterator;
+	typedef const T *const_iterator;
+	vector() : d(0), n(0), room(0) {}
+	~vector() { delete [] d; }
+	iterator begin() { return d; }
+	iterator end() { return d + n; }
+	const_iterator begin() const { return d; }
+	const_iterator end() const { return d + n; }
+	unsigned size() const { return n; }
+	int empty() const { return n == 0; }
+	void clear() { n = 0; }
+	T &operator[](unsigned i) { return d[i]; }
+	void push_back(const T &v)
+	{
+		if (n == room) {
+			unsigned r = room ? room * 2 : 8;
+			T *p = new T[r];
+			for (unsigned i = 0; i < n; i++) p[i] = d[i];
+			delete [] d;
+			d = p; room = r;
+		}
+		d[n++] = v;
+	}
+private:
+	vector(const vector &);
+	void operator=(const vector &);
+	T *d;
+	unsigned n, room;
+};
+#endif

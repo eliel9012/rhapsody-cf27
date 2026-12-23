@@ -1,0 +1,5 @@
+{
+    NSExecutable = "Mac68k";
+    NSIcon = "Mac68k.tiff";
+    NSPrincipalClass = NSApplication;
+}

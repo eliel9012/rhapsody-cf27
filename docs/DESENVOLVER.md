@@ -83,3 +83,20 @@ binários, nem ROMs, nem imagens. Código aproveitado mantém o aviso de copyrig
 - O 86Box ignora o `kill` comum. Desligue o Rhapsody por dentro
   (`shutdown -h now`), use `kill -9` e confira com `pgrep`: dois emuladores no
   mesmo disco o estragam, e o que fecha depois regrava o `86box.cfg`.
+- Não existe `/dev/zero`. Para criar um arquivo grande e vazio, use o `seek` do
+  `perl` (exemplo em [`mac68k`](../mac68k/README.md)).
+- Não há `-lm` (a matemática está no System framework), STL, `inet_ntop` nem
+  `getaddrinfo`. O g++ é o 2.7.2 e o C não aceita declarações no meio do bloco.
+- Uma `NSView` posta como `contentView` fica alguns pontos fora do lugar; ponha-a
+  dentro do `contentView` que a janela já tem.
+- Num programa aberto pelo Workspace, a saída de erro é o console. Para guardar
+  mensagens, redirecione para um arquivo.
+- Para tocar som sem parar, use `snddriver_stream_*` com pedaços de 16 KB e dois
+  na fila (cerca de 190 ms de atraso). `NXPlayStream` não funciona na DR2 para
+  PC, porque ninguém responde a ele, e `SNDStartPlaying` deixa de 1 a 5 ms de
+  silêncio entre um pedaço e outro. Exemplo em `mac68k/src/rh_sound.m`.
+- Não use `select()` como espera em duas linhas de execução. O Mac68k travou
+  com as duas dormindo nele para sempre. A causa não foi achada; uma mensagem do
+  Mach com prazo (`msg_receive` e `RCV_TIMEOUT`) resolveu.
+- Ao levar uma pasta de uma máquina para outra, apague os `.o`. Com os relógios
+  diferentes, o programa parece em dia e o código novo não entra.
