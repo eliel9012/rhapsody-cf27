@@ -1,0 +1,16 @@
+"Title" = "Yamaha YMF744 (DS-1 family) PCI audio";
+"Family" = "Audio";
+"Location" = "";
+"Instance" = "0";
+"Version" = "0.1";
+"Driver Name" = "YMFAudio";
+"Class Names" = "YMFAudio";
+"Server Name" = "YMFAudio";
+"Bus Type" = "PCI";
+"Auto Detect IDs" = "0x00101073 0x00121073 0x000d1073 0x000c1073 0x000a1073 0x00041073";
+"IRQ Levels" = "";
+"Share IRQ Levels" = "YES";
+"DMA Channels" = "";
+"Memory Maps" = "";
+"I/O Ports" = "";
+"Verbose" = "No";

@@ -1,0 +1,13 @@
+--- a/src/sound/snd_ymf7xx.c
++++ b/src/sound/snd_ymf7xx.c
+@@ -2472,7 +2472,9 @@
+     ymf7xx_speed_changed(dev);
+     timer_set_delay_u64(&dev->frame_timer, dev->frame_latch);
+ 
+-    dev->src_out = sound_source_add(DSXG_RATE, DSXG_RATE / 50, ymf_get_buffer, dev);
++    /* A stream source, so that automation's "audio" commands record it
++       (ymf_get_buffer resamples to the stream's rate). */
++    dev->src_out = sound_source_add_stream(I_NORMAL, ymf_get_buffer, dev);
+     sound_source_set_label(dev->src_out, "DS-XG");
+     sound_in_add_handler(ymf_put_buffer, dev);
+ 

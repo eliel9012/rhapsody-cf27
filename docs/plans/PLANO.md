@@ -48,8 +48,9 @@ Usamos a versão em desenvolvimento do 86Box (7.0, commit 23f3903), compilada co
 **Pronto quando:** funciona no CF-27 após dez partidas seguidas.
 
 ## Fase 5: som
-- [ ] Driver PCI próprio para o YMF744, testado no 86Box (referência: `yds` do NetBSD/OpenBSD, BSD). O microcódigo é da Yamaha: verificar os termos antes de distribuir
-- [ ] Reserva: modo compatível com Sound Blaster Pro, com o driver SB da DR2
+- [x] Driver PCI próprio para o YMF744, [`sound`](../../sound), medido no 86Box. O microcódigo é da Yamaha, sem licença formal: fica fora do repositório e um script o baixa do OpenBSD
+- [ ] Testar no CF-27
+- [ ] Só se o driver próprio falhar no CF-27: modo compatível com Sound Blaster Pro, com o driver SB da DR2
 **Pronto quando:** um tom conhecido toca pelo sistema com a frequência certa no 86Box, e o CF-27 toca som.
 
 ## Fase 6: USB

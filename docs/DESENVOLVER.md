@@ -67,3 +67,9 @@ binários, nem ROMs, nem imagens. Código aproveitado mantém o aviso de copyrig
   vídeo: o framebuffer tem de estar nela.
 - No 86Box, `regs` e `memr ... linear` (endereço do kernel + `C0000000h`) dão a
   pilha de um pânico.
+- A descrição de um dispositivo PCI chega ao driver sem a IRQ: leia o
+  registrador `3Ch` e chame `setInterruptList` no `probe:`.
+- Numa IRQ compartilhada, o DriverKit desliga a interrupção antes de chamar o
+  tratador; chame `IOEnableInterrupt` em todos os caminhos.
+- Um driver de som só aparece para o SoundKit com `SMAP audio0 audioMessages 0`
+  e `ADVERTISE audio0` no `Load_Commands.sect`.

@@ -1,0 +1,5 @@
+# IOAudio's message interface: the sound system finds the device as audio0.
+# The driver must be wired down.  Command and arguments share a line.
+WIRE
+SMAP		audio0 audioMessages 0
+ADVERTISE	audio0
