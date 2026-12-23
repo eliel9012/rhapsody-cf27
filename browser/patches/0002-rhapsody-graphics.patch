@@ -1,0 +1,69 @@
+diff -ru a/links-2.30/drivers.c b/links-2.30/drivers.c
+--- a/links-2.30/drivers.c	2019-04-27 15:00:25
++++ b/links-2.30/drivers.c	2026-12-22 22:40:05
+@@ -40,6 +40,9 @@
+ #ifdef GRDRV_SDL
+ extern struct graphics_driver sdl_driver;
+ #endif
++#ifdef GRDRV_RHAPSODY
++extern struct graphics_driver rhapsody_driver;
++#endif
+ 
+ /*
+  * On SPAD you must test first svgalib and then X (because X test is slow).
+@@ -82,6 +85,9 @@
+ #endif
+ #ifdef GRDRV_SDL
+ 	&sdl_driver,
++#endif
++#ifdef GRDRV_RHAPSODY
++	&rhapsody_driver,
+ #endif
+ 	NULL
+ };
+diff -ru a/links-2.30/links.h b/links-2.30/links.h
+--- a/links-2.30/links.h	2023-03-21 15:26:59
++++ b/links-2.30/links.h	2026-12-22 22:40:05
+@@ -1850,6 +1854,12 @@
+ 				* This is not rounded. */
+ 	unsigned char pad;
+ };
++
++#ifdef GRDRV_RHAPSODY
++/* rhapsody_drv.c */
++int rh_select(int n, fd_set *r, fd_set *w, struct timeval *tv);
++void rh_arguments(int *argc, char ***argv);
++#endif
+ 
+ #ifdef G
+ 
+diff -ru a/links-2.30/main.c b/links-2.30/main.c
+--- a/links-2.30/main.c	2021-05-12 17:22:42
++++ b/links-2.30/main.c	2026-12-22 22:40:05
+@@ -575,6 +575,9 @@
+ 
+ int main(int argc, char *argv[])
+ {
++#ifdef GRDRV_RHAPSODY
++	rh_arguments(&argc, &argv);
++#endif
+ 	g_argc = argc;
+ 	g_argv = (char **)argv;		/* we fix this up in init_os in vms.c */
+ 
+diff -ru a/links-2.30/select.c b/links-2.30/select.c
+--- a/links-2.30/select.c	2022-05-27 15:52:39
++++ b/links-2.30/select.c	2026-12-22 22:40:05
+@@ -1057,7 +1057,13 @@
+ 		fprintf(stderr, "select\n");
+ #endif
+ 		ww_max = w_max;
++		#ifdef GRDRV_RHAPSODY
++		n = F ? rh_select(w_max, &x_read, &x_write, tm) :
++		    loop_select(w_max, &x_read, &x_write, NULL, tm);
++		if (n < 0) {
++#else
+ 		if ((n = loop_select(w_max, &x_read, &x_write, NULL, tm)) < 0) {
++#endif
+ #ifdef DEBUG_CALLS
+ 			fprintf(stderr, "select intr\n");
+ #endif

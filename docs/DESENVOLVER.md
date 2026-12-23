@@ -73,3 +73,7 @@ binários, nem ROMs, nem imagens. Código aproveitado mantém o aviso de copyrig
   tratador; chame `IOEnableInterrupt` em todos os caminhos.
 - Um driver de som só aparece para o SoundKit com `SMAP audio0 audioMessages 0`
   e `ADVERTISE audio0` no `Load_Commands.sect`.
+- O Workspace só abre com dois cliques um programa que traga o ícone num
+  segmento `__ICON`; sem ele, nada acontece. Veja `browser/build.sh`.
+- Uma janela com o conteúdo colado no fundo da tela esconde a barra de
+  redimensionar, que fica abaixo do conteúdo. Deixe 10 pontos.

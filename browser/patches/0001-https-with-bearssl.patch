@@ -1,0 +1,51 @@
+diff -ru a/links-2.30/connect.c b/links-2.30/connect.c
+--- a/links-2.30/connect.c	2022-04-07 13:18:34
++++ b/links-2.30/connect.c	2026-12-22 22:30:52
+@@ -434,6 +434,21 @@
+ {
+ #if !defined(HAVE_NSS)
+ 	int downgrades = 0;
++#endif
++#ifdef HAVE_RHSSL
++	/* never retry with less: a bad certificate ends the request */
++	if (c->ssl == DUMMY) {
++		setcstate(c, S_SSL_ERROR);
++		abort_connection(c);
++		return;
++	}
++	if (rhssl_certificate_error(c->ssl->ssl)) {
++		setcstate(c, S_INVALID_CERTIFICATE);
++		abort_connection(c);
++		return;
++	}
++#endif
++#if !defined(HAVE_NSS)
+ 	c->no_ssl_session = 1;
+ 	if (c->ssl && c->ssl->session_set) {
+ 		retry_connect(c, S_SSL_ERROR, 1);
+diff -ru a/links-2.30/links.h b/links-2.30/links.h
+--- a/links-2.30/links.h	2023-03-21 15:26:59
++++ b/links-2.30/links.h	2026-12-22 22:40:05
+@@ -206,6 +206,10 @@
+ 
+ #ifdef HAVE_SSL
+ 
++#ifdef HAVE_RHSSL
++#include "rhssl.h"
++#endif
++
+ #ifdef HAVE_OPENSSL
+ 
+ #if !defined(NO_SSL_CERTIFICATES) && defined(HAVE_OPENSSL_X509V3_H) && defined(HAVE_ASN1_STRING_TO_UTF8)
+diff -ru a/links-2.30/menu.c b/links-2.30/menu.c
+--- a/links-2.30/menu.c	2023-03-09 15:13:27
++++ b/links-2.30/menu.c	2026-12-22 22:30:52
+@@ -139,7 +139,7 @@
+ #else
+ 	add_to_str(&s, &l, (unsigned char *)SSLeay_version(SSLEAY_VERSION));
+ #endif
+-#ifndef HAVE_SSL_CERTIFICATES
++#if !defined(HAVE_SSL_CERTIFICATES) && !defined(HAVE_RHSSL)
+ 	add_to_str(&s, &l, cast_uchar " (");
+ 	add_to_str(&s, &l, get_text_translation(TEXT_(T_NO_CERTIFICATE_VERIFICATION), term));
+ 	add_chr_to_str(&s, &l, ')');

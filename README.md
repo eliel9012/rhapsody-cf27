@@ -16,8 +16,9 @@ Tudo abaixo funciona no 86Box, junto, na mesma máquina. **Nada foi testado aind
 | [Rede](docs/REDE.md) | cartão 3Com 3C589D, DHCP e DNS |
 | [Internet discada](ppp) | PPP pela porta serial |
 | [SSH](ssh) e [HTTPS](tls) | cliente Dropbear e TLS 1.2 |
+| [Navegador](browser) | Links gráfico, com HTTPS e imagens, sem JavaScript |
 
-Um navegador gráfico está em construção.
+![Wikipédia no Rhapsody](docs/img/links-wikipedia.png)
 
 ## Guias
 

@@ -7,6 +7,7 @@ usage: vm.py [-s SOCKET] ITEM...
   text      print the text screen      until:SECS:TEXT  wait for text on screen
   goto:X,Y  move the pointer in small steps      home  recalibrate at the corner next time
   click:X,Y[,N]  move there and click N times
+  drag:X,Y  press the button here, move to X,Y and let go
   anything else is sent as a raw request
 """
 import json, os, socket, sys, time
@@ -54,7 +55,7 @@ class VM:
         self.req('key up ' + ' '.join(map(hex, reversed(codes))))
         time.sleep(0.04)
 
-    def goto(self, x, y):
+    def goto(self, x, y, button=0):
         """Move from the last known position; 'home' forgets it and starts at the corner."""
         x, y = round(x * 1.049), round(y * 1.049)  # measured on DR2
         try:
@@ -67,7 +68,7 @@ class VM:
         dx, dy = x - px, y - py
         while dx or dy:
             sx, sy = (dx > 0) - (dx < 0), (dy > 0) - (dy < 0)
-            self.req(f'mouse {2 * sx} {2 * sy} 0')  # DR2 halves slow motion
+            self.req(f'mouse {2 * sx} {2 * sy} {button}')  # DR2 halves slow motion
             dx, dy = dx - sx, dy - sy
             time.sleep(0.018)
         open(self.pos, 'w').write(f'{x} {y}')
@@ -84,6 +85,13 @@ class VM:
             time.sleep(0.15)
             self.req('mouse 0 0 0')
             time.sleep(0.12)
+
+    def drag(self, x, y):
+        self.req('mouse 0 0 1')
+        time.sleep(0.3)
+        self.goto(x, y, 1)
+        time.sleep(0.3)
+        self.req('mouse 0 0 0')
 
     def text(self):
         rows = self.req('text')['chars']
@@ -109,6 +117,8 @@ def main(a):
             vm.goto(*map(int, i[5:].split(',')))
         elif i.startswith('click:'):
             vm.click(*map(int, i[6:].split(',')))
+        elif i.startswith('drag:'):
+            vm.drag(*map(int, i[5:].split(',')))
         elif i == 'home':
             vm.home()
         elif i == 'text':

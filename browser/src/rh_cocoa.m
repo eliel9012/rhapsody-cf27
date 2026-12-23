@@ -1,0 +1,434 @@
+/*
+ * rh_cocoa.m -- the AppKit (Yellow Box) window of the Links driver for
+ * Rhapsody DR2: one window, a 24-bit framebuffer blitted with NSDrawBitmap,
+ * mouse, keyboard, menus and pasteboard.  Events are not handled by
+ * [NSApp run]: Links keeps its own loop and calls rh_pump() when idle.
+ *
+ * (c) 2026 the rhapsody-cf27 authors.  This file is free software; you can
+ * redistribute it and/or modify it under the terms of the GNU General Public
+ * License as published by the Free Software Foundation; either version 2 of
+ * the License, or (at your option) any later version.  No warranty.
+ */
+#import <AppKit/AppKit.h>
+#include <stdlib.h>
+#include <string.h>
+#include "rh_gui.h"
+
+static NSWindow *window;
+static id view, delegate;
+static const unsigned char *fb;
+static int fbw, fbh, fbskip;
+
+static NSString *
+utf8(const char *s)
+{
+	NSString *r = [[[NSString alloc] initWithData:
+	    [NSData dataWithBytes:s length:strlen(s)]
+	    encoding:NSUTF8StringEncoding] autorelease];
+
+	return r ? r : @"?";
+}
+
+static void
+draw(int x1, int y1, int x2, int y2)
+{
+	const unsigned char *planes[5];
+
+	if (x1 < 0) x1 = 0;
+	if (y1 < 0) y1 = 0;
+	if (x2 > fbw) x2 = fbw;
+	if (y2 > fbh) y2 = fbh;
+	if (!fb || x1 >= x2 || y1 >= y2)
+		return;
+	planes[0] = fb + y1 * fbskip + x1 * 3;
+	planes[1] = planes[2] = planes[3] = planes[4] = NULL;
+	NSDrawBitmap(NSMakeRect(x1, y1, x2 - x1, y2 - y1), x2 - x1, y2 - y1,
+	    8, 3, 24, fbskip, NO, NO, NSCalibratedRGBColorSpace, planes);
+}
+
+/*
+ * Dead keys.  DR2 gives a plain view the accent itself (Alternate-E gives an
+ * acute accent) and does not join it with the next letter, so it is done here.
+ */
+static const struct {
+	unsigned short accent;
+	const char *plain;
+	unsigned short made[14];
+} accents[] = {
+	{ 0x00b4, "aeiouyAEIOUY", { 0xe1, 0xe9, 0xed, 0xf3, 0xfa, 0xfd,
+	    0xc1, 0xc9, 0xcd, 0xd3, 0xda, 0xdd } },
+	{ 0x0060, "aeiouAEIOU", { 0xe0, 0xe8, 0xec, 0xf2, 0xf9,
+	    0xc0, 0xc8, 0xcc, 0xd2, 0xd9 } },
+	{ 0x02c6, "aeiouAEIOU", { 0xe2, 0xea, 0xee, 0xf4, 0xfb,
+	    0xc2, 0xca, 0xce, 0xd4, 0xdb } },
+	{ 0x02dc, "anoANO", { 0xe3, 0xf1, 0xf5, 0xc3, 0xd1, 0xd5 } },
+	{ 0x00a8, "aeiouyAEIOU", { 0xe4, 0xeb, 0xef, 0xf6, 0xfc, 0xff,
+	    0xc4, 0xcb, 0xcf, 0xd6, 0xdc } },
+	{ 0x00b8, "cC", { 0xe7, 0xc7 } }
+};
+#define ACCENTS	(sizeof accents / sizeof accents[0])
+
+static int
+is_accent(unsigned int c)
+{
+	unsigned int i;
+
+	for (i = 0; i < ACCENTS; i++)
+		if (accents[i].accent == c)
+			return 1;
+	return 0;
+}
+
+static unsigned int
+compose(unsigned int accent, unsigned int c)
+{
+	unsigned int i;
+	const char *p;
+
+	for (i = 0; i < ACCENTS; i++)
+		if (accents[i].accent == accent && c < 128 && c &&
+		    (p = strchr(accents[i].plain, c)) != NULL)
+			return accents[i].made[p - accents[i].plain];
+	return 0;
+}
+
+@interface RHView : NSView
+{
+	int button;
+	unsigned int accent;	/* a dead key waiting for its letter */
+}
+@end
+
+@implementation RHView
+
+- (BOOL)isFlipped { return YES; }
+- (BOOL)isOpaque { return YES; }
+- (BOOL)acceptsFirstResponder { return YES; }
+- (BOOL)acceptsFirstMouse:(NSEvent *)e { return NO; }
+
+- (void)drawRect:(NSRect)r
+{
+	draw((int)r.origin.x, (int)r.origin.y,
+	    (int)(r.origin.x + r.size.width + 1),
+	    (int)(r.origin.y + r.size.height + 1));
+}
+
+- (void)mouse:(NSEvent *)e action:(int)action button:(int)b
+{
+	NSPoint p = [self convertPoint:[e locationInWindow] fromView:nil];
+	int x = (int)p.x, y = (int)p.y;
+
+	if (x < 0) x = 0;
+	if (y < 0) y = 0;
+	if (x >= fbw) x = fbw - 1;
+	if (y >= fbh) y = fbh - 1;
+	rh_event(RH_EV_MOUSE, x, y, b | action);
+}
+
+- (void)mouseDown:(NSEvent *)e
+{
+	button = ([e modifierFlags] & NSControlKeyMask) ?
+	    RH_BUT_RIGHT : RH_BUT_LEFT;
+	[self mouse:e action:RH_ACT_DOWN button:button];
+}
+- (void)mouseDragged:(NSEvent *)e
+{
+	[self mouse:e action:RH_ACT_DRAG button:button];
+}
+- (void)mouseUp:(NSEvent *)e
+{
+	[self mouse:e action:RH_ACT_UP button:button];
+}
+- (void)rightMouseDown:(NSEvent *)e
+{
+	[self mouse:e action:RH_ACT_DOWN button:RH_BUT_RIGHT];
+}
+- (void)rightMouseDragged:(NSEvent *)e
+{
+	[self mouse:e action:RH_ACT_DRAG button:RH_BUT_RIGHT];
+}
+- (void)rightMouseUp:(NSEvent *)e
+{
+	[self mouse:e action:RH_ACT_UP button:RH_BUT_RIGHT];
+}
+- (void)mouseMoved:(NSEvent *)e
+{
+	NSPoint p = [self convertPoint:[e locationInWindow] fromView:nil];
+
+	if (p.x >= 0 && p.y >= 0 && p.x < fbw && p.y < fbh)
+		[self mouse:e action:RH_ACT_MOVE button:RH_BUT_LEFT];
+}
+
+static int
+modifiers(unsigned int f)
+{
+	int m = 0;
+
+	if (f & NSShiftKeyMask) m |= RH_MOD_SHIFT;
+	if (f & NSControlKeyMask) m |= RH_MOD_CTRL;
+	if (f & NSAlternateKeyMask) m |= RH_MOD_ALT;
+	if (f & NSCommandKeyMask) m |= RH_MOD_COMMAND;
+	return m;
+}
+
+- (void)keyDown:(NSEvent *)e
+{
+	NSString *s = [e characters], *u = [e charactersIgnoringModifiers];
+	int m = modifiers([e modifierFlags]);
+	unsigned int i;
+
+	if (m & RH_MOD_COMMAND)
+		return;		/* the menu had its chance */
+	if ([s length] == 0) {	/* nothing yet: ask the input system */
+		[self interpretKeyEvents:[NSArray arrayWithObject:e]];
+		return;
+	}
+	for (i = 0; i < [s length]; i++) {
+		unsigned int c = [s characterAtIndex:i], made;
+
+		if (!accent && (m & RH_MOD_ALT) && is_accent(c)) {
+			accent = c;
+			continue;
+		}
+		if (accent) {
+			made = compose(accent, c);
+			if (!made && c != ' ' && c != accent)
+				rh_event(RH_EV_KEY, accent, 0, 0);
+			if (made || c == ' ' || c == accent) {
+				rh_event(RH_EV_KEY, made ? made : accent, 0, 0);
+				accent = 0;
+				continue;
+			}
+			accent = 0;
+		}
+		rh_event(RH_EV_KEY, c,
+		    i < [u length] ? [u characterAtIndex:i] : 0, m);
+	}
+}
+
+- (void)insertText:(id)text
+{
+	unsigned int i;
+
+	for (i = 0; i < [text length]; i++)
+		rh_event(RH_EV_KEY, [text characterAtIndex:i], 0, 0);
+}
+
+- (void)doCommandBySelector:(SEL)s
+{
+}
+
+@end
+
+@interface RHDelegate : NSObject
+@end
+
+@implementation RHDelegate
+
+- (void)windowDidResize:(NSNotification *)n
+{
+	NSSize s = [view frame].size;
+
+	rh_event(RH_EV_RESIZE, (int)s.width, (int)s.height, 0);
+}
+
+- (BOOL)windowShouldClose:(id)sender
+{
+	rh_event(RH_EV_COMMAND, RH_CMD_CLOSE, 0, 0);
+	return NO;
+}
+
+- (void)command:(id)sender
+{
+	rh_event(RH_EV_COMMAND, [sender tag], 0, 0);
+}
+
+- (void)hide:(id)sender
+{
+	[NSApp hide:sender];
+}
+
+@end
+
+static void
+item(NSMenu *menu, const char *title, int command, NSString *key)
+{
+	id i = [menu addItemWithTitle:utf8(title) action:@selector(command:)
+	    keyEquivalent:key];
+
+	[i setTarget:delegate];
+	[i setTag:command];
+}
+
+static NSMenu *
+submenu(NSMenu *bar, const char *title)
+{
+	NSMenu *m = [[NSMenu alloc] initWithTitle:utf8(title)];
+	id i = [bar addItemWithTitle:utf8(title) action:NULL
+	    keyEquivalent:@""];
+
+	[bar setSubmenu:m forItem:i];
+	return m;
+}
+
+static void
+menus(void)
+{
+	NSMenu *bar = [[NSMenu alloc] initWithTitle:@"Links"], *m;
+
+	m = submenu(bar, "Arquivo");
+	item(m, "Novo endere\303\247o...", RH_CMD_OPEN, @"l");
+	item(m, "Menu do Links", RH_CMD_MENU, @"m");
+	item(m, "Fechar", RH_CMD_CLOSE, @"w");
+	item(m, "Sair", RH_CMD_QUIT, @"q");
+	m = submenu(bar, "Editar");
+	item(m, "Copiar", RH_CMD_COPY, @"c");
+	item(m, "Colar", RH_CMD_PASTE, @"v");
+	item(m, "Procurar na p\303\241gina...", RH_CMD_FIND, @"f");
+	m = submenu(bar, "Ir");
+	item(m, "Voltar", RH_CMD_BACK, @"[");
+	item(m, "Avan\303\247ar", RH_CMD_FORWARD, @"]");
+	item(m, "Recarregar", RH_CMD_RELOAD, @"r");
+	item(m, "Parar", RH_CMD_STOP, @".");
+	item(m, "P\303\241gina inicial", RH_CMD_HOME, @"H");
+	[NSApp setMainMenu:bar];
+}
+
+static void
+application(void)
+{
+	static int done;
+
+	if (!done) {
+		done = 1;
+		[NSApplication sharedApplication];
+		delegate = [[RHDelegate alloc] init];
+		menus();
+		[NSApp finishLaunching];
+	}
+}
+
+int
+rh_open(int width, int height)
+{
+	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+	/* the resize bar is below the content: keep it on the screen */
+	NSRect r = NSMakeRect(2, 12, width, height);
+
+	application();
+	window = [[NSWindow alloc] initWithContentRect:r styleMask:
+	    NSTitledWindowMask | NSClosableWindowMask |
+	    NSMiniaturizableWindowMask | NSResizableWindowMask
+	    backing:NSBackingStoreBuffered defer:NO];
+	view = [[RHView alloc] initWithFrame:NSMakeRect(0, 0, width, height)];
+	[window setContentView:view];
+	[window setDelegate:delegate];
+	[window setReleasedWhenClosed:NO];
+	[window setMinSize:NSMakeSize(320, 240)];
+	[window setTitle:@"Links"];
+	[window setAcceptsMouseMovedEvents:YES];
+	[window makeFirstResponder:view];
+	[window makeKeyAndOrderFront:nil];
+	[NSApp activateIgnoringOtherApps:YES];
+	[pool release];
+	return window == nil ? -1 : 0;
+}
+
+void
+rh_close(void)
+{
+	[window orderOut:nil];
+}
+
+void
+rh_framebuffer(const unsigned char *rgb, int width, int height, int skip)
+{
+	fb = rgb;
+	fbw = width;
+	fbh = height;
+	fbskip = skip;
+}
+
+void
+rh_blit(int x1, int y1, int x2, int y2)
+{
+	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+
+	if (window && ![window isMiniaturized] && [view canDraw]) {
+		[view lockFocus];
+		draw(x1, y1, x2, y2);
+		[view unlockFocus];
+		[window flushWindow];
+		PSflush();
+	}
+	[pool release];
+}
+
+void
+rh_title(const char *title)
+{
+	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+
+	[window setTitle:utf8(title)];
+	[pool release];
+}
+
+void
+rh_clipboard_set(const char *text)
+{
+	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+	NSPasteboard *pb = [NSPasteboard generalPasteboard];
+
+	[pb declareTypes:[NSArray arrayWithObject:NSStringPboardType]
+	    owner:nil];
+	[pb setString:utf8(text) forType:NSStringPboardType];
+	[pool release];
+}
+
+char *
+rh_clipboard_get(void)
+{
+	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+	NSPasteboard *pb = [NSPasteboard generalPasteboard];
+	char *r = NULL;
+	NSString *s;
+	NSData *d;
+
+	if ([pb availableTypeFromArray:
+	    [NSArray arrayWithObject:NSStringPboardType]]
+	    && (s = [pb stringForType:NSStringPboardType]) != nil
+	    && (d = [s dataUsingEncoding:NSUTF8StringEncoding]) != nil
+	    && (r = malloc([d length] + 1)) != NULL) {
+		memcpy(r, [d bytes], [d length]);
+		r[[d length]] = 0;
+	}
+	[pool release];
+	return r;
+}
+
+void
+rh_pump(double seconds)
+{
+	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+	NSDate *until = [NSDate dateWithTimeIntervalSinceNow:seconds];
+	NSEvent *e;
+
+	while ((e = [NSApp nextEventMatchingMask:NSAnyEventMask untilDate:until
+	    inMode:NSDefaultRunLoopMode dequeue:YES]) != nil) {
+		[NSApp sendEvent:e];
+		until = [NSDate distantPast];
+	}
+	[NSApp updateWindows];
+	[pool release];
+}
+
+void
+rh_alert(const char *title, const char *text)
+{
+	NSAutoreleasePool *pool = [[NSAutoreleasePool alloc] init];
+
+	application();
+	[NSApp activateIgnoringOtherApps:YES];
+	NSRunAlertPanel(utf8(title), @"%@", @"OK", nil, nil, utf8(text));
+	[pool release];
+}

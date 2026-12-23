@@ -16,19 +16,27 @@ Resultado: o assistente inicial abre em 800x600 com milhares de cores.
 
 ![Assistente inicial em cores](img/dr2-800x600-cor.png)
 
-## Pôr todos os drivers
+## Pôr todos os drivers e programas
 
-1. No computador moderno, baixe o microcódigo do som: `sh sound/fetch-microcode.sh`.
-2. Copie as pastas `guest net ppp usb video sound` para `/usr/local/src` da DR2.
-   [REDE.md](REDE.md) mostra como ligar a rede do emulador; `tools/leva.sh` copia uma pasta por ela.
-3. Na DR2, como root:
+1. No Mac, junte tudo num arquivo só. O script baixa e confere os códigos de fora:
 
 ```sh
+tools/pacote.sh /tmp/rhapsody
+```
+
+2. Leve `/tmp/rhapsody/pacote.tar` para a DR2. [REDE.md](REDE.md) mostra como ligar a rede do emulador.
+3. Na DR2, como root, com o relógio certo:
+
+```sh
+mkdir -p /usr/local/src
 cd /usr/local/src
+tar xf /caminho/pacote.tar
 sh guest/instalar-tudo.sh cf27
 ```
 
-4. Reinicie.
+4. Reinicie. Cada usuário roda uma vez `/usr/local/bin/rhrand-init`, para HTTPS e SSH.
+
+Para instalar só os drivers, copie apenas as pastas `guest net ppp usb video sound`.
 
 O cartão de rede não divide a interrupção. Se o som ou outro dispositivo sumir, veja no
 `dmesg` se os dois querem a mesma IRQ e escolha outra para o cartão:

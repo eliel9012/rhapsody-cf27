@@ -2,6 +2,8 @@
 # Build and install every driver and network piece of this project, in DR2,
 # as root.  The folders must be side by side, for example in /usr/local/src:
 #   guest net ppp usb video sound      (see docs/INSTALAR.md)
+# With tls, ssh, browser and the outside sources too (tools/pacote.sh gathers
+# everything), it also builds HTTPS, the SSH client and the Links browser.
 # usage: sh guest/instalar-tudo.sh HOSTNAME       then restart
 # The PC Card gets IRQ 11; put IRQ=10 (or 3) before the command to change it.
 H=${1:?usage: $0 HOSTNAME}
@@ -31,5 +33,17 @@ step video
 step "3Com 3C589 PC Card, with DHCP"
 sh guest/pccard.sh
 IRQ=${IRQ:-11} sh guest/rede.sh EtherLink3 EtherLink3PCMCIA dhcp $H
+if [ -d bearssl-0.6 ]; then
+  step "HTTPS (BearSSL; takes many minutes)"
+  (cd tls && make && make install CA=$SRC/cacert.pem) >/tmp/tls.log 2>&1 || fail "tls, see /tmp/tls.log"
+  step "SSH client"
+  (sh ssh/build.sh $SRC/dropbear-2026.95 && cp dropbear-2026.95/dbclient \
+    dropbear-2026.95/dropbearkey /usr/local/bin) >/tmp/ssh.log 2>&1 || fail "ssh, see /tmp/ssh.log"
+  step "Links browser"
+  sh browser/build.sh $SRC/links-src install >/tmp/links.log 2>&1 || fail "links, see /tmp/links.log"
+  echo "each user must run /usr/local/bin/rhrand-init once, with the clock right"
+else
+  echo "skipped HTTPS, SSH and the browser: no bearssl-0.6 folder here"
+fi
 sync
 echo "all installed: restart"

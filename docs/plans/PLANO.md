@@ -67,7 +67,7 @@ Usamos a versão em desenvolvimento do 86Box (7.0, commit 23f3903), compilada co
 - [x] DHCP
 - [ ] CF-27: ativar o modo 82365 na ponte Ricoh e testar uma 3C589D
 - [x] Cliente [SSH](../../ssh) e [TLS 1.2](../../tls)
-- [ ] Navegador que abra sites de hoje
+- [x] Navegador que abra sites de hoje: [Links](../../browser), sem JavaScript
 Detalhes em [REDE.md](../REDE.md).
 
 ## Fase 8: programas de Mac 68k

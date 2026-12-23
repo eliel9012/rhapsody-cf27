@@ -1,0 +1,5 @@
+{
+    NSExecutable = Links;
+    NSIcon = Links.tiff;
+    NSPrincipalClass = NSApplication;
+}
