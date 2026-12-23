@@ -55,3 +55,9 @@ binários, nem ROMs, nem imagens. Código aproveitado mantém o aviso de copyrig
   isso o `resolv.conf` aponta para `127.0.0.1`, onde roda o
   [`dnsrelay`](../net/dnsrelay); os servidores de verdade ficam em
   `/etc/resolv.upstream`.
+- **O `cc` gera código errado com `-O2 -fomit-frame-pointer`** (visto no
+  BearSSL: MD5 errado, erro de barramento). Use `-O`.
+- O preprocessador padrão da Apple não entende parte do código mais novo;
+  `-traditional-cpp` resolve.
+- O `make` é o GNU 3.74, sem pré-requisitos de ordem (`|`), e o `ar` corta
+  nomes compridos.

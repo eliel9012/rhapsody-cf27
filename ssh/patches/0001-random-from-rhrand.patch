@@ -1,0 +1,50 @@
+--- a/src/dbrandom.c	2026-12-22 21:01:52
++++ b/src/dbrandom.c	2026-12-22 21:01:52
+@@ -28,6 +28,9 @@
+ #include "bignum.h"
+ #include "dbrandom.h"
+ #include "runopts.h"
++#ifdef DROPBEAR_RHRAND
++#include "rhrand.h"
++#endif
+ 
+ /* this is used to generate unique output from the same hashpool */
+ static uint32_t counter = 0;
+@@ -131,6 +134,7 @@
+ 
+ static void write_urandom(void)
+ {
++#ifndef DROPBEAR_RHRAND /* nothing to feed back into */
+ #if DROPBEAR_FUZZ
+ 	if (fuzz.fuzzing) {
+ 		return;
+@@ -147,6 +151,7 @@
+ 	fwrite(buf, sizeof(buf), 1, f);
+ 	fclose(f);
+ #endif
++#endif /* DROPBEAR_RHRAND */
+ }
+ 
+ #if DROPBEAR_FUZZ
+@@ -242,6 +247,21 @@
+ 
+ #ifdef HAVE_GETRANDOM
+ 	if (process_getrandom(&hs) == DROPBEAR_SUCCESS) {
++		urandom_seeded = 1;
++	}
++#endif
++
++#ifdef DROPBEAR_RHRAND
++	/* Systems without /dev/random: a seed file kept by rhrand.
++	 * No seed, no connection. */
++	{
++		unsigned char rh[INIT_SEED_SIZE];
++
++		if (rhrand_bytes(rh, sizeof(rh)) != 0) {
++			dropbear_exit("Random numbers: %s", rhrand_error());
++		}
++		sha256_process(&hs, rh, sizeof(rh));
++		m_burn(rh, sizeof(rh));
+ 		urandom_seeded = 1;
+ 	}
+ #endif

@@ -1,0 +1,56 @@
+--- a/src/dbutil.c	2026-12-22 21:50:30
++++ b/src/dbutil.c	2026-12-22 21:50:30
+@@ -732,14 +732,23 @@
+ 	return c;
+ }
+ 
++/* Old BSD headers (Rhapsody) name the members of struct timespec ts_*. */
++#ifdef __NeXT__
++#define TS_SEC ts_sec
++#define TS_NSEC ts_nsec
++#else
++#define TS_SEC tv_sec
++#define TS_NSEC tv_nsec
++#endif
++
+ /* higher-resolution monotonic timestamp, falls back to gettimeofday */
+ void gettime_wrapper(struct timespec *now) {
+ 	struct timeval tv;
+ #if DROPBEAR_FUZZ
+ 	if (fuzz.fuzzing) {
+ 		/* time stands still when fuzzing */
+-		now->tv_sec = 5;
+-		now->tv_nsec = 0;
++		now->TS_SEC = 5;
++		now->TS_NSEC = 0;
+ 	}
+ #endif
+ 
+@@ -777,22 +786,22 @@
+ 		mach_timebase_info(&timebase_info);
+ 	}
+ 	scaled_time = mach_absolute_time() * timebase_info.numer / timebase_info.denom;
+-	now->tv_sec = scaled_time / 1000000000;
+-	now->tv_nsec = scaled_time % 1000000000;
++	now->TS_SEC = scaled_time / 1000000000;
++	now->TS_NSEC = scaled_time % 1000000000;
+ 	}
+ #endif /* osx mach_absolute_time */
+ 
+ 	/* Fallback for everything else - this will sometimes go backwards */
+ 	gettimeofday(&tv, NULL);
+-	now->tv_sec = tv.tv_sec;
+-	now->tv_nsec = 1000*(long)tv.tv_usec;
++	now->TS_SEC = tv.tv_sec;
++	now->TS_NSEC = 1000*(long)tv.tv_usec;
+ }
+ 
+ /* second-resolution monotonic timestamp */
+ time_t monotonic_now() {
+ 	struct timespec ts;
+ 	gettime_wrapper(&ts);
+-	return ts.tv_sec;
++	return ts.TS_SEC;
+ }
+ 
+ void fsync_parent_dir(const char* fn) {

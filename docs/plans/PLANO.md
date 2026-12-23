@@ -62,7 +62,7 @@ Usamos a versão em desenvolvimento do 86Box (7.0, commit 23f3903), compilada co
 - [x] Discagem pela serial, com PPP
 - [x] DHCP
 - [ ] CF-27: ativar o modo 82365 na ponte Ricoh e testar uma 3C589D
-- [ ] Cliente SSH e TLS atual
+- [x] Cliente [SSH](../../ssh) e [TLS 1.2](../../tls)
 - [ ] Navegador que abra sites de hoje
 Detalhes em [REDE.md](../REDE.md).
 

@@ -1,0 +1,12 @@
+--- a/src/chachapoly.c	2026-12-22 21:01:52
++++ b/src/chachapoly.c	2026-12-22 21:01:52
+@@ -35,7 +35,8 @@
+ #define POLY1305_KEY_LEN 32
+ #define POLY1305_TAG_LEN 16
+ 
+-static const struct ltc_cipher_descriptor dummy = {.name = NULL};
++/* all zero; C89 has no designated initializers */
++static const struct ltc_cipher_descriptor dummy = {0};
+ 
+ static const struct dropbear_hash dropbear_chachapoly_mac =
+ 	{NULL, POLY1305_KEY_LEN, POLY1305_TAG_LEN};
