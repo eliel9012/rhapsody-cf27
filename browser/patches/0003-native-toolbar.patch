@@ -157,7 +157,7 @@ diff -ru a/links-2.30/links.h b/links-2.30/links.h
  	const unsigned char *begin; /* Begin in the byte stream (of PNG data) */
 diff -ru a/links-2.30/session.c b/links-2.30/session.c
 --- a/links-2.30/session.c	2026-12-23 00:05:46
-+++ b/links-2.30/session.c	2026-12-23 00:05:47
++++ b/links-2.30/session.c	2026-12-23 00:49:55
 @@ -260,6 +260,9 @@
  		}
  	}
@@ -215,7 +215,7 @@ diff -ru a/links-2.30/session.c b/links-2.30/session.c
  }
  
  static struct session *create_session(struct window *win)
-@@ -2834,8 +2849,8 @@
+@@ -2834,11 +2849,14 @@
  	ses->id = session_id++;
  	ses->screen = create_f_data_c(ses, NULL);
  	ses->screen->xp = 0; ses->screen->xw = term->x;
@@ -226,6 +226,12 @@ diff -ru a/links-2.30/session.c b/links-2.30/session.c
  	memcpy(&ses->ds, &dds, sizeof(struct document_setup));
  	init_list(ses->format_cache);
  	add_to_list(sessions, ses);
++#ifdef GRDRV_RHAPSODY
++	if (F) first_use = 0;	/* the start page says what is needed */
++#endif
+ 	if (first_use) {
+ 		first_use = 0;
+ 		msg_box(term, NULL, TEXT_(T_WELCOME), AL_CENTER, TEXT_(T_WELCOME_TO_LINKS), cast_uchar "\n\n", TEXT_(T_BASIC_HELP), MSG_BOX_END, NULL, 1, TEXT_(T_OK), msg_box_null, B_ENTER | B_ESC);
 diff -ru a/links-2.30/view.c b/links-2.30/view.c
 --- a/links-2.30/view.c	2026-12-23 00:05:47
 +++ b/links-2.30/view.c	2026-12-23 00:23:02
