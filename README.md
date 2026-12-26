@@ -6,7 +6,21 @@ Projeto para levar o Rhapsody Developer Release 2 para Intel (Apple, 1998) a um 
 
 ## Situação
 
-Tudo abaixo funciona no 86Box, junto, na mesma máquina. **Nada foi testado ainda no CF-27.**
+Tudo abaixo funciona no 86Box, junto, na mesma máquina. **Em 26/12/2026, o Rhapsody partiu pela primeira vez no CF-27**, ao lado do Windows XP e do 98.
+
+| No CF-27 | Situação |
+|---|---|
+| Partida pelo menu, a partir da terceira partição | funciona, com GRUB4DOS |
+| Tela de entrada e área de trabalho em cores | funciona |
+| Controlador USB | funciona; um pendrive foi detectado, mas o sistema não lê FAT |
+| Rede pela USB com um Raspberry Pi Zero (RNDIS) | uma página do Pi abriu no Links; sites externos ainda não confirmados |
+| Som, cartão 3Com, PPP, SSH, HTTPS e programas de Mac 68k | falta testar |
+
+O driver de rede RNDIS e as ferramentas de gravação usadas nesse teste ainda não estão neste repositório.
+
+**Cuidado:** com um pendrive FAT ligado, o Rhapsody oferece "Initialize", que apaga o pendrive. Escolha "Eject".
+
+### Partes
 
 | Parte | O que faz |
 |---|---|
@@ -18,7 +32,7 @@ Tudo abaixo funciona no 86Box, junto, na mesma máquina. **Nada foi testado aind
 | [SSH](ssh) e [HTTPS](tls) | cliente Dropbear e TLS 1.2 |
 | [Navegador](browser) | Links gráfico com barra nativa, HTTPS e imagens, sem JavaScript; também em [repositório próprio](https://github.com/eliel9012/links-rhapsody) |
 | [Programas de Mac 68k](mac68k) | Basilisk II numa janela, com Mac OS 8.1, internet e som; precisa da sua ROM e do seu CD |
-| [Ao lado do Windows](docs/AO-LADO-DO-WINDOWS.md) | partir de uma partição, pelo menu do Windows XP; ensaiado no 86Box |
+| [Ao lado do Windows](docs/AO-LADO-DO-WINDOWS.md) | partir de uma partição, pelo menu do Windows XP; este caminho só foi ensaiado no 86Box |
 
 ![Wikipédia no Rhapsody](docs/img/links-wikipedia.png)
 
