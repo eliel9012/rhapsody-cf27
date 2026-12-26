@@ -114,6 +114,25 @@ typedef struct {
 #define UR_NOMEM	-4
 #define UR_BADARG	-5
 
+/*
+ * A circular bulk queue for the network: each TD owns one 64-byte buffer and
+ * the controller goes round by itself, waiting at the first TD that is not
+ * active.  The number of TDs is even, so each one always has the same toggle.
+ */
+#define RING_PKT	64		/* full speed bulk packet */
+#define RING_N		256		/* 16 KB: more than the bus carries in 10 ms */
+typedef struct {
+    uhci_qh_t	*qh;
+    unsigned	qhPhys;
+    uhci_td_t	*td[RING_N];
+    unsigned	tdPhys[RING_N];
+    unsigned char *buf[RING_N];
+    unsigned	bufPhys[RING_N];
+    int		on, addr, ep;
+    int		head;			/* next TD to look at (in) or to fill (out) */
+    int		tail, used;		/* out: oldest TD not yet reaped */
+} uhci_ring_t;
+
 typedef struct uhci {
     unsigned	iobase;
     char	*flRaw, *poolRaw, *bounceRaw;	/* IOMallocLow allocations (freed in uhci_free) */
@@ -136,6 +155,10 @@ typedef struct uhci {
     unsigned char *ibuf;
     unsigned	iqhPhys[UHCI_NPIPE], itdPhys[UHCI_NPIPE], ibufPhys[UHCI_NPIPE];
     uhci_pipe_t	pipe[UHCI_NPIPE];
+    /* network rings, chained behind the control/bulk QH: [0] out, [1] in */
+    char	*netRaw[2];
+    int		netRawSize;
+    uhci_ring_t	ring[2];
 } uhci_t;
 
 /* one USB device (address + speed + ep0 size + bulk toggles) */
@@ -161,5 +184,12 @@ const char *uhci_errstr(int r);
 int  uhci_pipe_open(uhci_t *u, usbdev_t *d, int ep, int mps);	/* returns pipe number or -1 */
 void uhci_pipe_close(uhci_t *u, int p);
 int  uhci_pipe_poll(uhci_t *u, int p, unsigned char *out);	/* bytes received, 0 none, <0 UR_* */
+/* network rings; the caller keeps other threads out (splimp) */
+int  uhci_net_start(uhci_t *u, usbdev_t *d, int epOut, int epIn);
+void uhci_net_stop(uhci_t *u);
+int  uhci_net_send(uhci_t *u, const unsigned char *a, int alen, const unsigned char *b, int blen);
+			/* one transfer made of two pieces: 1 queued, 0 no room, <0 UR_* */
+int  uhci_net_recv(uhci_t *u, unsigned char *out);	/* next packet: 0..64 bytes, -10 none, else UR_* */
+#define NET_NONE	-10
 
 #endif

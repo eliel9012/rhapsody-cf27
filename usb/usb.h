@@ -10,7 +10,7 @@
 #define NDEV	12
 #define NHUBPORT 8
 
-enum { K_FREE, K_OTHER, K_HUB, K_KBD, K_MOUSE, K_MSC };
+enum { K_FREE, K_OTHER, K_HUB, K_KBD, K_MOUSE, K_MSC, K_NET };
 
 typedef struct {
     int		kind;
@@ -21,8 +21,9 @@ typedef struct {
     int		ifnum;
     int		nports;		/* hub */
     unsigned char prev[8];	/* keyboard: last report */
-    mscinfo_t	msc;
-    int		ready;		/* mass storage: initialised */
+    mscinfo_t	msc;		/* also used for a network gadget */
+    int		ready;		/* mass storage, network: initialised */
+    int		failed;		/* network: attempts that failed */
 } usbnode_t;
 
 typedef struct {

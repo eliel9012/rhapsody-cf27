@@ -57,7 +57,7 @@ Usamos a versão em desenvolvimento do 86Box (7.0, commit 23f3903), compilada co
 ## Fase 6: USB
 - [x] Driver UHCI, [`usb`](../../usb), a partir do SLSX (BSD)
 - [x] Hub, teclado, mouse e pendrive no 86Box
-- [ ] Testar no CF-27
+- [ ] Testar no CF-27 (26/12/2026: controlador, detecção de pendrive e rede USB funcionam; falta o resto)
 - [ ] Ler pendrives FAT
 **Pronto quando:** pendrive monta e mouse funciona no 86Box com USB e no CF-27.
 
@@ -66,6 +66,7 @@ Usamos a versão em desenvolvimento do 86Box (7.0, commit 23f3903), compilada co
 - [x] 3Com 3C589D em PC Card no 86Box, com os drivers da DR2
 - [x] Discagem pela serial, com PPP
 - [x] DHCP
+- [x] Rede USB com Pi Zero (RNDIS): 86Box e, no CF-27, uma página do Pi
 - [ ] CF-27: ativar o modo 82365 na ponte Ricoh e testar uma 3C589D
 - [x] Cliente [SSH](../../ssh) e [TLS 1.2](../../tls)
 - [x] Navegador que abra sites de hoje: [Links](../../browser), sem JavaScript

@@ -62,6 +62,34 @@ uhci_errstr(int r)
     return "?";
 }
 
+/* the QH, then the TDs (32 bytes each), then their buffers */
+static int
+ring_alloc(uhci_t *u, int which)
+{
+    uhci_ring_t *g = &u->ring[which];
+    char *p;
+    int i;
+
+    u->netRawSize = 4096 + 32 + RING_N * (32 + RING_PKT) + 4096;
+    u->netRaw[which] = IOMallocLow(u->netRawSize);
+    if (!u->netRaw[which])
+	return UR_NOMEM;
+    p = align_up(u->netRaw[which], 4096);
+    bzero(u->netRaw[which], u->netRawSize);
+    g->qh = (uhci_qh_t *)p;
+    g->qhPhys = phys_of(p);
+    /* TDs from +32; buffers from the next 64-byte boundary: none crosses a page */
+    for (i = 0; i < RING_N; i++) {
+	g->td[i] = (uhci_td_t *)(p + 32 + 32 * i);
+	g->tdPhys[i] = phys_of(g->td[i]);
+	g->buf[i] = (unsigned char *)(p + 32 + 32 * RING_N + 32 + RING_PKT * i);
+	g->bufPhys[i] = phys_of(g->buf[i]);
+	if (!g->tdPhys[i] || !g->bufPhys[i])
+	    return UR_NOMEM;
+    }
+    return g->qhPhys ? UR_OK : UR_NOMEM;
+}
+
 int
 uhci_alloc(uhci_t *u, unsigned iobase)
 {
@@ -112,6 +140,10 @@ uhci_alloc(uhci_t *u, unsigned iobase)
 	u->itdPhys[i] = phys_of(&u->itd[i]);
 	u->ibufPhys[i] = phys_of(u->ibuf + i * HID_BUF);
     }
+    if (ring_alloc(u, 0) != UR_OK || ring_alloc(u, 1) != UR_OK) {
+	uhci_free(u);
+	return UR_NOMEM;
+    }
     return UR_OK;
 }
 
@@ -123,6 +155,9 @@ uhci_free(uhci_t *u)
     if (u->bounceRaw) IOFreeLow(u->bounceRaw, u->bounceRawSize);
     if (u->intrRaw) IOFreeLow(u->intrRaw, u->intrRawSize);
     u->intrRaw = 0;
+    if (u->netRaw[0]) IOFreeLow(u->netRaw[0], u->netRawSize);
+    if (u->netRaw[1]) IOFreeLow(u->netRaw[1], u->netRawSize);
+    u->netRaw[0] = u->netRaw[1] = 0;
     u->flRaw = u->poolRaw = u->bounceRaw = 0;
 }
 
@@ -476,5 +511,127 @@ uhci_pipe_poll(uhci_t *u, int p, unsigned char *out)
     bcopy(u->ibuf + p * HID_BUF, out, n);
     u->pipe[p].tog ^= 1;
     pipe_arm(u, p);
+    return n;
+}
+
+/*
+ * Order on the bus: interrupt pipes, control/bulk, network out, network in.
+ * The network comes last so that a busy link cannot hold up the others.
+ */
+int
+uhci_net_start(uhci_t *u, usbdev_t *d, int epOut, int epIn)
+{
+    int w, i;
+    uhci_ring_t *g;
+
+    uhci_net_stop(u);
+    for (w = 0; w < 2; w++) {
+	g = &u->ring[w];
+	g->addr = d->addr;
+	g->ep = w ? epIn : epOut;
+	g->head = g->tail = g->used = 0;
+	for (i = 0; i < RING_N; i++) {
+	    g->td[i]->link = g->tdPhys[(i + 1) % RING_N] | LP_VF;
+	    g->td[i]->buffer = g->bufPhys[i];
+	    g->td[i]->token = TOK(w ? PID_IN : PID_OUT, g->addr, g->ep, i & 1, RING_PKT);
+	    g->td[i]->status = w ? (TD_ACTIVE | TD_CERR3) : 0;
+	}
+	g->qh->element = g->tdPhys[0];
+	g->on = 1;
+    }
+    u->ring[1].qh->head = LP_T;
+    u->ring[0].qh->head = u->ring[1].qhPhys | LP_Q;
+    u->qh->head = u->ring[0].qhPhys | LP_Q;
+    return UR_OK;
+}
+
+void
+uhci_net_stop(uhci_t *u)
+{
+    int w, i;
+
+    if (!u->ring[0].on)
+	return;
+    u->qh->head = LP_T;
+    IODelay(2000);			/* let the controller leave the rings */
+    for (w = 0; w < 2; w++) {
+	u->ring[w].on = 0;
+	u->ring[w].qh->element = LP_T;
+	for (i = 0; i < RING_N; i++)
+	    u->ring[w].td[i]->status = 0;
+    }
+}
+
+/* the TDs already sent; <0 if one of them failed */
+static int
+net_reap(uhci_ring_t *g)
+{
+    unsigned s;
+
+    while (g->used) {
+	s = g->td[g->tail]->status;
+	if (s & TD_ACTIVE)
+	    break;
+	if (s & TD_ERRMASK)
+	    return (s & TD_STALLED) && !(s & (TD_CRCTO | TD_BABBLE)) ? UR_STALL : UR_ERROR;
+	g->tail = (g->tail + 1) % RING_N;
+	g->used--;
+    }
+    return 0;
+}
+
+int
+uhci_net_send(uhci_t *u, const unsigned char *a, int alen, const unsigned char *b, int blen)
+{
+    uhci_ring_t *g = &u->ring[0];
+    int len = alen + blen, n = (len + RING_PKT - 1) / RING_PKT, i, k, at, pl, r;
+
+    if (!g->on)
+	return UR_BADARG;
+    if ((r = net_reap(g)) < 0)
+	return r;
+    if (n > RING_N - 1 - g->used)
+	return 0;
+    for (i = 0; i < n; i++) {
+	k = (g->head + i) % RING_N;
+	at = i * RING_PKT;
+	pl = len - at < RING_PKT ? len - at : RING_PKT;
+	if (at + pl <= alen)
+	    bcopy((void *)(a + at), g->buf[k], pl);
+	else if (at >= alen)
+	    bcopy((void *)(b + at - alen), g->buf[k], pl);
+	else {
+	    bcopy((void *)(a + at), g->buf[k], alen - at);
+	    bcopy((void *)b, g->buf[k] + alen - at, pl - (alen - at));
+	}
+	g->td[k]->token = TOK(PID_OUT, g->addr, g->ep, k & 1, pl);
+    }
+    for (i = n - 1; i >= 0; i--)	/* the first one last: all or nothing */
+	g->td[(g->head + i) % RING_N]->status = TD_ACTIVE | TD_CERR3;
+    g->head = (g->head + n) % RING_N;
+    g->used += n;
+    return 1;
+}
+
+int
+uhci_net_recv(uhci_t *u, unsigned char *out)
+{
+    uhci_ring_t *g = &u->ring[1];
+    unsigned s;
+    int n, k = g->head;
+
+    if (!g->on)
+	return NET_NONE;
+    s = g->td[k]->status;
+    if (s & TD_ACTIVE)
+	return NET_NONE;
+    if (s & TD_ERRMASK)
+	return (s & TD_STALLED) && !(s & (TD_CRCTO | TD_BABBLE)) ? UR_STALL : UR_ERROR;
+    n = TD_ACTLEN(s);
+    if (n > RING_PKT)
+	n = RING_PKT;
+    bcopy(g->buf[k], out, n);
+    g->td[k]->status = TD_ACTIVE | TD_CERR3;
+    g->head = (k + 1) % RING_N;
     return n;
 }

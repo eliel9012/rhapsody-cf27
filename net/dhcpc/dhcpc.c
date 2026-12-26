@@ -58,6 +58,8 @@ static u_long shorter;
 static u_long xid;
 static const unsigned char cookie[4] = { 99, 130, 83, 99 };
 
+static struct in_addr first;		/* our address when the system started */
+
 static void
 say(s)
 	char *s;
@@ -287,11 +289,41 @@ await(want, other, secs, l)
 	return 0;
 }
 
+/*
+ * NetInfo and lookupd talk to each other through the address the machine had
+ * when they started.  If it goes away they wait for ever, and with them every
+ * program that looks up a name or a user: so once it has to leave the
+ * Ethernet, it lives on in lo0.  Straight to the kernel, because ifconfig
+ * itself asks lookupd.
+ */
+static void
+keepfirst()
+{
+	struct ifaliasreq a;
+	struct sockaddr_in *in;
+
+	if (first.s_addr == 0)
+		return;
+	memset(&a, 0, sizeof a);
+	strcpy(a.ifra_name, "lo0");
+	in = (struct sockaddr_in *)&a.ifra_addr;
+	in->sin_len = sizeof *in;
+	in->sin_family = AF_INET;
+	in->sin_addr = first;
+	in = (struct sockaddr_in *)&a.ifra_mask;
+	in->sin_len = sizeof *in;
+	in->sin_family = AF_INET;
+	in->sin_addr.s_addr = 0xffffffff;
+	if (ioctl(sock, SIOCAIFADDR, (char *)&a) < 0)
+		say("cannot keep the first address");
+}
+
 static void
 unconfigure()
 {
 	char cmd[256];
 
+	keepfirst();
 	sprintf(cmd, "/sbin/ifconfig %s inet 0.0.0.0 up", ifname);
 	run(cmd);
 	/* A way out for 255.255.255.255: straight on to the wire. */
@@ -314,7 +346,11 @@ configure(l)
 	strcpy(b, inet_ntoa(bc));
 	sprintf(cmd, "/sbin/ifconfig %s inet %s netmask %s broadcast %s up",
 	    ifname, a, m, b);
+	if (first.s_addr != l->addr.s_addr)
+		keepfirst();
 	run(cmd);
+	if (!away)
+		first = l->addr;
 	system("/sbin/route -n delete default >/dev/null 2>&1");
 	if (l->router.s_addr) {
 		sprintf(cmd, "/sbin/route -n add default %s >/dev/null",
@@ -348,6 +384,10 @@ fallback()
 	sprintf(cmd, "/sbin/ifconfig %s inet 169.254.%d.%d netmask 255.255.0.0 "
 	    "up", ifname, 1 + mac[4] % 254, mac[5]);
 	run(cmd);
+	if (!away) {
+		sprintf(cmd, "169.254.%d.%d", 1 + mac[4] % 254, mac[5]);
+		first.s_addr = inet_addr(cmd);
+	}
 }
 
 /* Broadcast a message without an address of ours. */

@@ -13,7 +13,7 @@ extern int sprintf();
 
 #define TMO	1000
 
-static const char *kindName[] = { "free", "other", "hub", "keyboard", "mouse", "mass storage" };
+static const char *kindName[] = { "free", "other", "hub", "keyboard", "mouse", "mass storage", "network gadget" };
 
 /* HID usage 0x04-0x65 to the key codes DR2's PS2Keyboard reports: PC set 1,
    with the extended (E0) keys renumbered from 0x60. */
@@ -145,6 +145,34 @@ setup_hub(usbbus_t *b, usbnode_t *x, int config)
     IOLog("usb: hub with %d ports\n", x->nports);
 }
 
+static int
+is_rndis(int c, int s, int p)
+{
+    return (c == 0xe0 && s == 1 && p == 3) || (c == 2 && s == 2 && p == 0xff) ||
+	(c == 0xef && s == 4 && p == 1);
+}
+
+/* A gadget may offer the same function in several ways: prefer RNDIS. */
+static int
+choose_config(usbbus_t *b, usbdev_t *d, int count, unsigned char *cfg, int size)
+{
+    int c, i, len, got;
+
+    if (count > 4)
+	count = 4;
+    for (c = 0; count > 1 && c < count; c++) {
+	if (get_desc(b, d, 2, c, 0, cfg, 9, &got) != UR_OK || got < 9)
+	    continue;
+	len = cfg[2] | (cfg[3] << 8);
+	if (get_desc(b, d, 2, c, 0, cfg, len > size ? size : len, &got) != UR_OK)
+	    continue;
+	for (i = 0; i + 8 < got && cfg[i] >= 2; i += cfg[i])
+	    if (cfg[i + 1] == 4 && is_rndis(cfg[i + 5], cfg[i + 6], cfg[i + 7]))
+		return c;
+    }
+    return 0;
+}
+
 /* The device on this port has just been reset and answers at address 0. */
 static int
 enumerate(usbbus_t *b, int parent, int port, int lowspeed)
@@ -155,7 +183,7 @@ enumerate(usbbus_t *b, int parent, int port, int lowspeed)
     char at[8];
     int n, i, r, got, len, config;
     int ifClass = 0, ifSub = 0, ifProto = 0, ifNum = 0, alt = 0;
-    int kind = K_OTHER, hidEp = 0, hidMps = 0;
+    int kind = K_OTHER, hidEp = 0, hidMps = 0, which;
 
     for (n = 0; n < NDEV && b->node[n].kind != K_FREE; n++)
 	;
@@ -185,12 +213,13 @@ enumerate(usbbus_t *b, int parent, int port, int lowspeed)
     x->ud.addr = n + 1;
     if (get_desc(b, &x->ud, 1, 0, 0, dev, 18, &got) != UR_OK || got < 18)
 	return -1;
-    if (get_desc(b, &x->ud, 2, 0, 0, cfg, 9, &got) != UR_OK || got < 9)
+    which = choose_config(b, &x->ud, dev[17], cfg, sizeof(cfg));
+    if (get_desc(b, &x->ud, 2, which, 0, cfg, 9, &got) != UR_OK || got < 9)
 	return -1;
     len = cfg[2] | (cfg[3] << 8);
     if (len > sizeof(cfg))
 	len = sizeof(cfg);
-    if (get_desc(b, &x->ud, 2, 0, 0, cfg, len, &got) != UR_OK)
+    if (get_desc(b, &x->ud, 2, which, 0, cfg, len, &got) != UR_OK)
 	return -1;
     len = got;
     config = cfg[5];
@@ -221,11 +250,20 @@ enumerate(usbbus_t *b, int parent, int port, int lowspeed)
 		x->msc.ifnum = ifNum;
 		x->msc.subclass = ifSub;
 		x->msc.protocol = ifProto;
+	    } else if (is_rndis(ifClass, ifSub, ifProto)) {
+		kind = K_NET;
+		x->msc.config = config;
+		x->msc.ifnum = ifNum;
 	    }
 	} else if (d[1] == 5 && d[0] >= 7) {
 	    int mps = d[4] | (d[5] << 8), ep = d[2] & 0xf, in = d[2] & 0x80;
 
 	    IOLog("usb:   endpoint %02x attributes %02x max packet %d interval %d\n", d[2], d[3], mps, d[6]);
+	    if (kind == K_NET && !alt && ifClass == 0x0a && (d[3] & 3) == 2) {
+		if (in && !x->msc.epIn) { x->msc.epIn = ep; x->msc.mpsIn = mps; }
+		if (!in && !x->msc.epOut) { x->msc.epOut = ep; x->msc.mpsOut = mps; }
+		continue;
+	    }
 	    if (alt || ifNum != (kind == K_MSC ? x->msc.ifnum : x->ifnum))
 		continue;
 	    if ((kind == K_KBD || kind == K_MOUSE) && (d[3] & 3) == 3 && in && !hidEp) {

@@ -1,0 +1,234 @@
+--- a/src/CMakeLists.txt
++++ b/src/CMakeLists.txt
+@@ -55,6 +55,7 @@
+     usb_card_via.c
+     usb_dev.c
+     usb_flash.c
++    usb_rndis.c
+     usb_hid.c
+     usb_hub.c
+     usb_legacy.c
+--- a/src/network/network.c
++++ b/src/network/network.c
+@@ -87,10 +87,12 @@
+     const char     *old_internal_name;
+ } net_card_migrate_t;
+ 
++extern const device_t usb_rndis_device;
+ static const NETWORK_CARD net_cards[] = {
+     // clang-format off
+     { &device_none                },
+     { &device_internal            },
++    { &usb_rndis_device           },
+     /* ISA */
+     { &threec501_device           },
+     { &threec503_device           },
+--- a/src/usb_rndis.c
++++ b/src/usb_rndis.c
+@@ -0,0 +1,206 @@
++/* USB network adapter that behaves like the Linux f_rndis gadget (test aid). */
++#include <stdarg.h>
++#include <stdint.h>
++#include <stdio.h>
++#include <stdlib.h>
++#include <string.h>
++#include <wchar.h>
++#include <86box/86box.h>
++#include <86box/device.h>
++#include <86box/timer.h>
++#include <86box/mem.h>
++#include <86box/usb.h>
++#include <86box/usb_dev.h>
++#include <86box/thread.h>
++#include <86box/network.h>
++
++typedef struct {
++    usb_dev_t  usb;
++    netcard_t *net;
++    uint8_t    mac[6];
++    uint8_t    resp[8][128];
++    int        rlen[8], rhead, rcount;
++    int        up, notify;
++    uint8_t    in[2048], out[4096];
++    int        in_len, in_pos, out_len;
++    unsigned   npIn, npOut, bad;
++    pc_timer_t timer;
++    int        attached;
++    const device_t *info;
++} rndis_t;
++
++static const uint8_t dev_desc[18] = { 18, 1, 0x00, 2, 0x02, 0, 0, 64, 0x25, 0x05, 0xa2, 0xa4, 0, 1, 1, 2, 0, 1 };
++static const uint8_t cfg_desc[] = {
++    9, 2, 75, 0, 2, 1, 0, 0xc0, 1,
++    8, 11, 0, 2, 2, 2, 0xff, 0,
++    9, 4, 0, 0, 1, 2, 2, 0xff, 0,
++    5, 0x24, 0, 0x10, 1,
++    5, 0x24, 1, 0, 1,
++    4, 0x24, 2, 0,
++    5, 0x24, 6, 0, 1,
++    7, 5, 0x81, 3, 8, 0, 32,
++    9, 4, 1, 0, 2, 10, 0, 0, 0,
++    7, 5, 0x82, 2, 64, 0, 0,
++    7, 5, 0x01, 2, 64, 0, 0
++};
++static const char *const strings[] = { "Linux 6.1 with 20980000.usb", "RNDIS/Ethernet Gadget" };
++
++static void     p32(uint8_t *p, uint32_t v) { memcpy(p, &v, 4); }
++static uint32_t g32(const uint8_t *p) { uint32_t v; memcpy(&v, p, 4); return v; }
++
++static uint8_t *
++answer(rndis_t *d, int len)
++{
++    int i = (d->rhead + d->rcount) % 8;
++    if (d->rcount < 8) d->rcount++;
++    memset(d->resp[i], 0, 128);
++    d->rlen[i] = len;
++    d->notify  = 1;
++    p32(d->resp[i] + 4, len);
++    return d->resp[i];
++}
++
++static int
++r_control(usb_dev_t *u, const uint8_t *s, uint8_t *data)
++{
++    rndis_t *d = u->priv;
++    uint8_t *r;
++    int      n;
++
++    if (s[0] == 0x21 && s[1] == 0) {
++        uint32_t type = g32(data), id = g32(data + 8), oid = g32(data + 12);
++        fprintf(stderr, "rndis: message %x oid %x\n", type, oid);
++        if (type == 2) {
++            d->up = 0;
++            r = answer(d, 52); p32(r, 0x80000002); p32(r + 8, id); p32(r + 16, 1);
++            p32(r + 24, 1); p32(r + 32, 1); p32(r + 36, 1558);
++        } else if (type == 4) {
++            int have = oid == 0x01010101 || oid == 0x01010102;
++            r = answer(d, 24 + (have ? 6 : 0)); p32(r, 0x80000004); p32(r + 8, id);
++            p32(r + 12, have ? 0 : 0xc00000bb); p32(r + 16, have ? 6 : 0); p32(r + 20, have ? 16 : 0);
++            if (have) memcpy(r + 24, d->mac, 6);
++        } else if (type == 5) {
++            r = answer(d, 16); p32(r, 0x80000005); p32(r + 8, id);
++            if (oid == 0x0001010e) d->up = g32(data + 8 + g32(data + 20)) != 0;
++        } else if (type == 8) {
++            r = answer(d, 16); p32(r, 0x80000008); p32(r + 8, id);
++        }
++        return 0;
++    }
++    if (s[0] == 0xa1 && s[1] == 1) {
++        if (!d->rcount) return USB_DATA_STALL;
++        n = d->rlen[d->rhead];
++        memcpy(data, d->resp[d->rhead], n);
++        d->rhead = (d->rhead + 1) % 8; d->rcount--;
++        return n;
++    }
++    return USB_DATA_STALL;
++}
++
++static int
++r_in(usb_dev_t *u, int ep, uint8_t *buf, int max)
++{
++    rndis_t *d = u->priv;
++    int      n;
++
++    if (ep == 1) {
++        if (!d->notify) return USB_DATA_NAK;
++        d->notify = 0; memset(buf, 0, 8); buf[0] = 1; return 8;
++    }
++    if (d->in_pos >= d->in_len) return USB_DATA_NAK;
++    n = d->in_len - d->in_pos; if (n > max) n = max;
++    memcpy(buf, d->in + d->in_pos, n);
++    d->in_pos += n;
++    return n;
++}
++
++static int
++r_out(usb_dev_t *u, int ep, const uint8_t *buf, int len)
++{
++    rndis_t *d = u->priv;
++    uint32_t ml, off, dl;
++
++    if (d->out_len + len > (int) sizeof(d->out)) { d->out_len = 0; d->bad++; fprintf(stderr, "rndis: overlong transfer\n"); }
++    memcpy(d->out + d->out_len, buf, len);
++    d->out_len += len;
++    if (len == 64) return 0;          /* a transfer ends with a short packet */
++    ml = g32(d->out + 4); off = g32(d->out + 8) + 8; dl = g32(d->out + 12);
++    if (d->out_len < 44 || g32(d->out) != 1 || ml > (uint32_t) d->out_len || off + dl > ml) {
++        d->bad++; fprintf(stderr, "rndis: bad message: got %d type %x len %u off %u data %u\n", d->out_len, g32(d->out), ml, off, dl);
++    } else { d->npOut++; network_tx(d->net, d->out + off, dl); }
++    d->out_len = 0;
++    return 0;
++}
++
++static int
++r_rx(void *priv, uint8_t *buf, int len)
++{
++    rndis_t *d = priv;
++
++    if (!d->up || !d->usb.config) return 1;       /* dropped */
++    if (d->in_pos < d->in_len) return 0;
++    memset(d->in, 0, 44);
++    p32(d->in, 1); p32(d->in + 4, 44 + len); p32(d->in + 8, 36); p32(d->in + 12, len);
++    memcpy(d->in + 44, buf, len);
++    d->in_len = 44 + len; d->in_pos = 0; d->npIn++;
++    if (!(d->in_len % 64)) d->in[d->in_len++] = 0;   /* u_ether.c does this */
++    return 1;
++}
++
++static void
++r_reset(usb_dev_t *u)
++{
++    rndis_t *d = u->priv;
++    d->up = d->rcount = d->in_len = d->in_pos = d->out_len = 0;
++}
++
++static const usb_dev_ops_t ops = { .control = r_control, .data_in = r_in, .data_out = r_out, .reset = r_reset };
++
++/* plugged while the file "usb-off" is not in the machine's folder */
++static void
++r_timer(void *priv)
++{
++    rndis_t *d = priv;
++    FILE    *f = fopen("usb-off", "r");
++    int      want = f == NULL;
++
++    if (f) fclose(f);
++    if (want != d->attached) {
++        fprintf(stderr, "rndis: %s\n", want ? "plugged" : "unplugged");
++        if (want) { usb_dev_init(&d->usb); r_reset(&d->usb); usb_dev_add(&d->usb, d->info); }
++        else usb_dev_remove(&d->usb);
++        d->attached = want;
++    }
++    timer_on_auto(&d->timer, 300000.0);
++}
++
++static void *
++r_init(const device_t *info)
++{
++    rndis_t             *d   = calloc(1, sizeof(*d));
++    static const uint8_t m[] = { 0x02, 0x22, 0x82, 0x11, 0x22, 0x33 };
++
++    memcpy(d->mac, m, 6);
++    d->usb.name = "USB RNDIS"; d->usb.dev_desc = dev_desc; d->usb.cfg_desc = cfg_desc;
++    d->usb.cfg_len = sizeof(cfg_desc); d->usb.strings = strings; d->usb.n_strings = 2;
++    d->usb.ops = &ops; d->usb.priv = d;
++    usb_dev_init(&d->usb);
++    d->net = network_attach(d, d->mac, r_rx, NULL);
++    d->info = info;
++    timer_add(&d->timer, r_timer, d, 0);
++    timer_on_auto(&d->timer, 1000.0);
++    return d;
++}
++
++static void
++r_close(void *priv)
++{
++    rndis_t *d = priv;
++    fprintf(stderr, "rndis: %u in, %u out, %u bad\n", d->npIn, d->npOut, d->bad);
++    timer_disable(&d->timer);
++    if (d->attached) usb_dev_remove(&d->usb);
++    netcard_close(d->net);
++    free(d);
++}
++
++const device_t usb_rndis_device = { .name = "USB RNDIS gadget", .internal_name = "usb_rndis", .flags = DEVICE_USB, .init = r_init, .close = r_close };

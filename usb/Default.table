@@ -1,9 +1,9 @@
-"Title" = "USB (UHCI): keyboard, mouse, hub, disk";
+"Title" = "USB (UHCI): keyboard, mouse, hub, disk, network";
 "Family" = "SCSI";
 "Bus Type" = "EISA";
 "Location" = "";
 "Instance" = "0";
-"Version" = "0.1";
+"Version" = "0.2";
 "Driver Name" = "UHCIUSB";
 "Class Names" = "UHCIUSB";
 "Server Name" = "UHCIUSB";
@@ -13,3 +13,4 @@
 "Memory Maps" = "";
 "I/O Ports" = "";
 "Verbose" = "No";
+"Network" = "Yes";

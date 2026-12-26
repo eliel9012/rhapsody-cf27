@@ -13,10 +13,10 @@ Tudo abaixo funciona no 86Box, junto, na mesma máquina. **Em 26/12/2026, o Rhap
 | Partida pelo menu, a partir da terceira partição | funciona, com GRUB4DOS |
 | Tela de entrada e área de trabalho em cores | funciona |
 | Controlador USB | funciona; um pendrive foi detectado, mas o sistema não lê FAT |
-| Rede pela USB com um Raspberry Pi Zero (RNDIS) | uma página do Pi abriu no Links; sites externos ainda não confirmados |
+| [Rede pela USB](usb/README.md) com um Raspberry Pi Zero (RNDIS) | uma página do Pi abriu no Links; sites externos ainda não confirmados |
 | Som, cartão 3Com, PPP, SSH, HTTPS e programas de Mac 68k | falta testar |
 
-O driver de rede RNDIS e as ferramentas de gravação usadas nesse teste ainda não estão neste repositório.
+A gravação no disco e o carregador que parte depois dos 8,4 GB, usados nesse teste, ainda não estão neste repositório.
 
 **Cuidado:** com um pendrive FAT ligado, o Rhapsody oferece "Initialize", que apaga o pendrive. Escolha "Eject".
 
@@ -26,7 +26,7 @@ O driver de rede RNDIS e as ferramentas de gravação usadas nesse teste ainda n
 |---|---|
 | [Vídeo](video) | 800x600 com cores pela BIOS da placa (VBE 2.0) |
 | [Som](sound) | Yamaha YMF744, reprodução |
-| [USB](usb) | teclado, mouse, hub e pendrive (sem ler FAT) |
+| [USB](usb) | teclado, mouse, hub, rede (RNDIS) e pendrive (sem ler FAT) |
 | [Rede](docs/REDE.md) | cartão 3Com 3C589D, DHCP e DNS |
 | [Internet discada](ppp) | PPP pela porta serial |
 | [SSH](ssh) e [HTTPS](tls) | cliente Dropbear e TLS 1.2 |

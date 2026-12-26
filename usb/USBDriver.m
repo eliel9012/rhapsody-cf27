@@ -22,9 +22,10 @@ extern void bzero(), bcopy();
 #import <bsd/dev/scsireg.h>
 #import <driverkit/IODisk.h>
 #import "USBDriver.h"
+#import "RndisEther.h"
 
 #define DRV		"UHCIUSB"
-#define VERSION		"0.1"
+#define VERSION		"0.2"
 #define HOST_ID		7
 #define MAX_XFER	(64 * 1024)
 #define LOGCMDS		40		/* verbose: log the first N commands */
@@ -136,6 +137,46 @@ usb_thread(void *arg)
 {
     usb_check_ports(bus);
     [self syncDisk];
+    if (ether)
+	[self syncNet];
+}
+
+/* called with the lock held: follow the network gadget */
+- (void)syncNet
+{
+    unsigned char mac[6];
+    usbnode_t *x;
+    int i, r;
+
+    if (netSlot >= 0) {
+	x = &bus->node[netSlot];
+	if (x->kind == K_NET && x->ready && ![ether fault])
+	    return;
+	[ether linkDown];
+	if (x->kind == K_NET && x->ready) {
+	    IOLog("%s: network: %s, starting it again\n", DRV, uhci_errstr([ether fault]));
+	    x->ready = 0;
+	}
+	netSlot = -1;
+    }
+    for (i = 0; i < NDEV && netSlot < 0; i++) {
+	x = &bus->node[i];
+	if (x->kind != K_NET || x->ready)
+	    continue;
+	r = rndis_init(u, &x->ud, &x->msc, mac);
+	if (r != UR_OK) {
+	    IOLog("%s: RNDIS start failed: %s\n", DRV, uhci_errstr(r));
+	    if (++x->failed >= 10)
+		x->kind = K_OTHER;
+	    continue;
+	}
+	x->failed = 0;
+	x->ready = 1;
+	netSlot = i;
+	[ether linkUp:&x->ud info:&x->msc];
+	IOLog("%s: RNDIS ready on %s, endpoints out %d in %d, gadget says %02x:%02x:%02x:%02x:%02x:%02x\n", DRV,
+	    [ether name], x->msc.epOut, x->msc.epIn, mac[0], mac[1], mac[2], mac[3], mac[4], mac[5]);
+    }
 }
 
 /*
@@ -202,6 +243,8 @@ usb_thread(void *arg)
 	return [super free];
     }
 
+    netSlot = -1;
+    ether = nil;
     v = [[devDesc configTable] valueForStringKey:"Verbose"];
     verbose = v && (v[0] == 'Y' || v[0] == 'y');
     if (v) [IOConfigTable freeString:v];
@@ -238,6 +281,10 @@ usb_thread(void *arg)
     for (lun = 0; lun < 8; lun++)
 	[self reserveTarget:HOST_ID lun:lun forOwner:self];
     [self registerDevice];
+    v = [[devDesc configTable] valueForStringKey:"Network"];
+    if (!v || v[0] != 'N')
+	ether = [[RndisEther alloc] initFor:u description:devDesc];
+    if (v) [IOConfigTable freeString:v];
     IOLog("%s: registered as %s\n", DRV, [self name]);
     IOForkThread(usb_thread, self);
     return self;

@@ -2,7 +2,7 @@
 # Install: make install (copies to /private/Drivers/i386/UHCIUSB.config)
 CFLAGS = -O -g -static -fno-builtin -no-precomp -DKERNEL -D_KERNEL -DMACH_USER_API \
 	-DNeXT -Di386 -DKERNEL_SERVER_INSTANCE=UHCIUSB_instance -I. -Wall
-OBJS = instance.o USBDriver.o input.o usb.o uhci.o msc.o
+OBJS = instance.o USBDriver.o input.o usb.o uhci.o msc.o rndis.o RndisEther.o
 BUNDLE = /private/Drivers/i386/UHCIUSB.config
 
 all: UHCIUSB_reloc
@@ -16,7 +16,7 @@ UHCIUSB_reloc: $(OBJS) Load_Commands.sect
 .c.o:
 	cc $(CFLAGS) -c $<
 
-$(OBJS): uhci.h msc.h usb.h USBDriver.h
+$(OBJS): uhci.h msc.h usb.h USBDriver.h rndis.h RndisEther.h
 
 install: UHCIUSB_reloc
 	mkdir -p $(BUNDLE)

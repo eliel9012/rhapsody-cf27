@@ -40,8 +40,7 @@ sem diferença. `sh test/run.sh` repete isso no computador moderno.
 
 ## Falta
 
-**Nada disto rodou no CF-27.** O 86Box não emula a NeoMagic: a detecção, o
-tamanho do painel e a troca de 565 para 555 só passaram em testes simulados. A
-BIOS do notebook pode ainda chamar a BIOS do sistema, caso que nenhuma placa
-emulada exercitou. Não há cursor por hardware, aceleração nem volta de
+No CF-27, em 26/12/2026, a área de trabalho abriu em cores e em tela cheia.
+Falta ler no `dmesg` do notebook o modo escolhido, a detecção do painel e a
+troca de 565 para 555, que só passaram em testes simulados. Não há cursor por hardware, aceleração nem volta de
 suspensão.

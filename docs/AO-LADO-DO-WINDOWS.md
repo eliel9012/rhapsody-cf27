@@ -6,7 +6,12 @@ o menu de partida do Windows XP passa a mostrar as três opções.
 **Ensaiado no 86Box em 23/12/2026** com um disco de quatro partições: três
 alheias, com conteúdo conhecido, e o Rhapsody na última. Ele partiu até a tela de
 entrada, e os trechos conferidos das outras três ficaram iguais. O ensaio imita o
-que o NTLDR faz; o NTLDR de verdade e o notebook ainda não foram testados.
+que o NTLDR faz; este caminho, pelo `BOOT.INI`, não foi testado no notebook.
+
+**No CF-27, em 26/12/2026, usamos outro caminho:** o GRUB4DOS, que o notebook já
+tinha, chama o setor de partida da partição do Rhapsody (`rootnoverify (hd0,2)`,
+`chainloader +1`, `boot`). O XP e o 98 continuam no mesmo menu. A partição fica
+depois dos 8,4 GB, com um carregador ajustado que ainda não está aqui.
 
 ## Como funciona
 

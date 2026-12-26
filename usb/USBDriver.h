@@ -5,6 +5,7 @@
 #import <driverkit/IOSCSIController.h>
 #import <objc/Object.h>
 #import "usb.h"
+@class RndisEther;
 
 /* the kernel's lock class; DR2 ships no header for it */
 @interface NXLock : Object
@@ -22,8 +23,11 @@
     unsigned	iobase;
     int		verbose, present, unitAttention, wentAway, mscSlot;
     unsigned	cmdCount, errCount;
+    RndisEther	*ether;
+    int		netSlot;		/* -1: no network gadget */
 }
 - (void)syncDisk;
+- (void)syncNet;
 - (void)checkPorts;
 - (void)usbThread;
 @end
